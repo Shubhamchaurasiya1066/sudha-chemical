@@ -7,6 +7,11 @@ import { Download, Save, Pencil, Trash2, Printer, Plus, Search } from "lucide-re
 const KEY = "sudha_delivery_orders_v1";
 const DEFAULTS_KEY = "sudha_do_consignee_defaults_v1";
 const chemicals = ["Nitric Acid", "Caustic Soda Lye", "Sulphuric Acid (98%)", "Hydrochloric Acid (30-33%)", "Hydrogen Peroxide (50%)", "Hydrogen Peroxide (60%)", "Phosphoric Acid", "Acetic Acid", "Weak Nitric Acid (60%)", "Methylene Dichloride (MDC)", "Poly Aluminium Chloride (PAC)", "Chloroform", "Soda Ash", "Ethyl Acetate", "Caustic Soda Flakes", "Citric Acid", "Oleum (23%)"];
+const transporters = [
+  "Shree Shiv Transport",
+  "SHREE BHAGAWATI HANDLING",
+  "REUNUCHEM INTERNATIONAL",
+];
 const initial = {
   referenceNo: "", date: new Date().toISOString().slice(0, 10),
   itemName: "Nitric Acid", tankerNo: "GJ12CT0624", tankerCapacity: "40.00 MT",
@@ -20,7 +25,7 @@ const fields = [
   ["itemName", "Chemical / Product", "select"], ["tankerNo", "Tanker No."],
   ["tankerCapacity", "Tanker Capacity"], ["driverName", "Driver Name"],
   ["driverMobile", "Driver Mobile"], ["dispatchMode", "Mode of Dispatch"],
-  ["transporterName", "Transporter Name"], ["transporterCode", "Transporter Code (optional)"],
+  ["transporterName", "Transporter Name", "transporter"], , ["transporterCode", "Transporter Code (optional)"],
   ["consigneeName", "Consignee Name"], ["consigneeAddress", "Consignee Address", "textarea"],
   ["consigneeCode", "Consignee Code (optional)"], ["consigneeGST", "GST No."],
   ["closingName", "Signatory Name (optional)"],
@@ -177,10 +182,59 @@ export default function DeliveryOrderPage() {
           <div className="do-grid">
             {fields.map(([name, label, type]) => (
               <div className="do-field" key={name}>
-                <label htmlFor={`do-${name}`}>{label}</label>
-                {type === "select" ? <select id={`do-${name}`} name={name} value={form[name]} onChange={change}>{chemicals.map((x) => <option key={x}>{x}</option>)}</select>
-                  : type === "textarea" ? <textarea id={`do-${name}`} name={name} value={form[name]} onChange={change} />
-                    : <input id={`do-${name}`} type={type === "date" ? "date" : "text"} name={name} value={form[name]} onChange={change} />}
+                <label htmlFor={`do-${name}`}>
+                  {label}
+                </label>
+
+                {type === "transporter" ? (
+                  <>
+                    <input
+                      id={`do-${name}`}
+                      name={name}
+                      type="text"
+                      list="do-transporter-list"
+                      value={form[name]}
+                      onChange={change}
+                      placeholder="Select or type transporter name"
+                      autoComplete="off"
+                    />
+
+                    <datalist id="do-transporter-list">
+                      {transporters.map((transporter) => (
+                        <option
+                          key={transporter}
+                          value={transporter}
+                        />
+                      ))}
+                    </datalist>
+                  </>
+                ) : type === "select" ? (
+                  <select
+                    id={`do-${name}`}
+                    name={name}
+                    value={form[name]}
+                    onChange={change}
+                  >
+                    {chemicals.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                ) : type === "textarea" ? (
+                  <textarea
+                    id={`do-${name}`}
+                    name={name}
+                    value={form[name]}
+                    onChange={change}
+                  />
+                ) : (
+                  <input
+                    id={`do-${name}`}
+                    type={type === "date" ? "date" : "text"}
+                    name={name}
+                    value={form[name]}
+                    onChange={change}
+                  />
+                )}
               </div>
             ))}
           </div>

@@ -60,3 +60,18 @@ export async function query({ query: sql, values = [] }) {
     throw error;
   }
 }
+
+// Append to existing lib/db.js (do not replace existing code).
+export async function transaction(work) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const run = async (sql, values = []) => (await client.query(sql, values)).rows;
+    const result = await work(run);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}

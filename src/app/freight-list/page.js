@@ -26,7 +26,7 @@ export default function FreightListPage() {
   const [adminCredentials, setAdminCredentials] = useState({ adminId: "", adminPassword: "" });
   const [adminError, setAdminError] = useState("");
   const [verifyingAdmin, setVerifyingAdmin] = useState(false);
-  
+
   const [showTransporterDropdown, setShowTransporterDropdown] = useState(false);
   const transporterWrapperRef = useRef(null);
 
@@ -36,8 +36,8 @@ export default function FreightListPage() {
     ratePerTon: "",
     transporterName: "",
     itemName: "",
-    contactNumber: "",       
-    alternateNumber: "",     
+    contactNumber: "",
+    alternateNumber: "",
   });
 
   // ✅ 1. DATABASE SE DATA FETCH KARNA
@@ -189,11 +189,11 @@ export default function FreightListPage() {
   };
 
   const resetForm = () => {
-    setForm({ 
-      fromPlace: "", 
-      toPlace: "", 
-      ratePerTon: "", 
-      transporterName: "", 
+    setForm({
+      fromPlace: "",
+      toPlace: "",
+      ratePerTon: "",
+      transporterName: "",
       itemName: "",
       contactNumber: "",
       alternateNumber: ""
@@ -277,7 +277,7 @@ export default function FreightListPage() {
     ...freights.map(f => f.transporterName).filter(Boolean)
   ]));
 
-  const filteredTransporterOptions = allTransporterNames.filter(t => 
+  const filteredTransporterOptions = allTransporterNames.filter(t =>
     t.toLowerCase().includes(form.transporterName.toLowerCase())
   );
 
@@ -319,7 +319,7 @@ export default function FreightListPage() {
         )}
 
         <div className="grid gap-6 lg:grid-cols-3">
-          
+
           {/* ✅ FORM SECTION */}
           <section className="lg:col-span-1 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 h-fit">
             <h2 className="mb-5 flex items-center gap-2 text-lg font-black">
@@ -461,7 +461,7 @@ export default function FreightListPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-700">📋</span>
                 Freight List ({filteredFreights.length})
               </h2>
-              
+
               <div className="relative w-full sm:w-72">
                 <input
                   type="text"
