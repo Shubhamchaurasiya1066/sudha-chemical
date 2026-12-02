@@ -1,182 +1,37 @@
-
 import { query } from '@/lib/db';
-import { NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/requireAuth';
+import { NextResponse, connection } from 'next/server';
+import { requirePermission } from '@/lib/requireAuth';
 import { verifyOrigin } from '@/lib/verifyOrigin';
+import { randomUUID } from 'node:crypto';
 
-// Existing database columns and frontend field names
-const fields = [
-  ['id', 'id'],
-  ['company_name', 'companyName'],
-  ['month', 'month'],
-  ['emp_code', 'code'],
-  ['emp_name', 'empName'],
-  ['department', 'department'],
-  ['designation', 'designation'],
-  ['father_name', 'fatherName'],
-  ['att_total', 'attTotal'],
-  ['att_wd', 'attWD'],
-  ['att_rest', 'attRest'],
-  ['basic_rate', 'basicRate'],
-  ['payable', 'payable'],
-  ['hra', 'hra'],
-  ['fooding', 'fooding'],
-  ['conv', 'conv'],
-  ['exp', 'exp'],
-  ['p_incv', 'pIncv'],
-  ['arrear', 'arrear'],
-  ['special', 'special'],
-  ['incv', 'incv'],
-  ['medical', 'medical'],
-  ['mobile_alw', 'mobileAlw'],
-  ['transport', 'transport'],
-  ['washing', 'washing'],
-  ['pf', 'pf'],
-  ['mobile_ded', 'mobileDed'],
-  ['esi', 'esi'],
-  ['lab_wel', 'labWel'],
-  ['shortage', 'shortage'],
-  ['fine', 'fine'],
-  ['prof_tax', 'profTax'],
-  ['loan', 'loan'],
-  ['tds', 'tds'],
-  ['n_sal', 'nSal'],
-  ['s_advance', 'sAdvance'],
-  ['r_advance', 'rAdvance'],
-  ['total_allow', 'totalAllow'],
-  ['total_ded', 'totalDed'],
-  ['net_payable', 'netPayable']
-];
+const companies = ['SUDHA CHEMICAL COMPANY','SUDHA CORE CHEMICAL PVT. LTD.','NIRMAL AGENCIES GWALIOR','NIRMAL AGENCIES BILASPUR'];
+const address = 'Sukh Swaroop Sadan, Dana Oli, Lashkar, Gwalior, Madhya Pradesh';
+const legacy = Object.entries({id:'id',company_name:'companyName',month:'month',emp_code:'code',emp_name:'empName',department:'department',designation:'designation',father_name:'fatherName',att_total:'attTotal',att_wd:'attWD',att_rest:'attRest',basic_rate:'basicRate',payable:'payable',hra:'hra',fooding:'fooding',conv:'conv',exp:'exp',p_incv:'pIncv',arrear:'arrear',special:'special',incv:'incv',medical:'medical',mobile_alw:'mobileAlw',transport:'transport',washing:'washing',pf:'pf',mobile_ded:'mobileDed',esi:'esi',lab_wel:'labWel',shortage:'shortage',fine:'fine',prof_tax:'profTax',loan:'loan',tds:'tds',n_sal:'nSal',s_advance:'sAdvance',r_advance:'rAdvance',total_allow:'totalAllow',total_ded:'totalDed',net_payable:'netPayable'});
+const json = (data,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
+function fail(message,status=400){throw Object.assign(new Error(message),{status});}
+function handle(e){if(e.status)return json({error:e.message},e.status);if(e.code==='23505')return json({error:'Salary slip already exists for this employee, company and month'},409);if(['23514','22003','22007','22008','22P02','22001'].includes(e.code))return json({error:'Invalid salary values'},400);if(e instanceof SyntaxError)return json({error:'Invalid JSON'},400);console.error('Salary API:',e.code||e.name);return json({error:'Internal server error'},500);}
+async function bodyOf(request){const reader=request.body?.getReader();if(!reader)fail('Body required');let size=0;const chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>100000){await reader.cancel();fail('Request body too large',413);}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}const b=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!b||typeof b!=='object'||Array.isArray(b))fail('Invalid request body');return b;}
+function text(v,name,required=false,max=1000){if(v==null||v===''){if(required)fail(name+' is required');return null;}if(typeof v!=='string'&&typeof v!=='number')fail('Invalid '+name);const s=String(v).trim();if(s.length>max|| (required&&!s))fail('Invalid '+name);return s||null;}
+function date(v){const s=text(v,'Joining date');if(!s)return null;if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||s<'1900-01-01'||s>'2099-12-31')fail('Invalid joining date');const d=new Date(s+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==s)fail('Invalid joining date');return s;}
+function cents(v,name){const s=String(v??'');if(!/^\d{1,13}(\.\d{1,2})?$/.test(s))fail('Invalid '+name);const [a,b='']=s.split('.');return BigInt(a)*100n+BigInt(b.padEnd(2,'0'));}
+function money(n){return `${n/100n}.${String(n%100n).padStart(2,'0')}`;}
+function half(v,name,min,max){if(v==null||v===''||!/^\d{1,2}(\.0|\.5)?$/.test(String(v)))fail('Invalid '+name);const n=Number(v)*2;if(!Number.isInteger(n)||n<min||n>max)fail('Invalid '+name);return BigInt(n);}
+async function v2(b,old){const code=text(b.code,'Employee code',true);const rows=await query({query:'SELECT emp_id, emp_name, department, designation, father_name, joining_date::text AS joining_date, esi_no FROM employees WHERE emp_id = ?',values:[code]});const emp=rows[0];if(!emp&&(!old||old.emp_code!==code))fail('Employee not found',404);
+ const company=text(b.companyName,'Company',true);if(!companies.includes(company))fail('Invalid company');const period=text(b.salaryPeriod,'Salary period',true);if(!/^20\d{2}-(0[1-9]|1[0-2])(-01)?$/.test(period))fail('Salary period must be YYYY-MM');const p=period.slice(0,7)+'-01';const basic=cents(b.basicSalary,'Basic salary'),hra=cents(b.hraSalary,'HRA'),pf=cents(b.pf,'EPF'),esi=cents(b.esi,'ESI');const days=half(b.attTotal,'Working days',2,62),paid=half(b.attWD,'Paid days',0,Number(days));const round=n=>(n*paid+50n*days)/(100n*days)*100n;const be=round(basic),he=round(hra),earn=be+he,ded=pf+esi;if(ded>earn)fail('Deductions exceed earnings');if(basic+hra>999999999999999n||earn>999999999999999n)fail('Salary amount too large');const uan=text(b.uan,'UAN',false,12);if(uan&&!/^\d{12}$/.test(uan))fail('UAN must contain 12 digits');if(!['Cash','Bank Transfer','UPI','Cheque'].includes(b.paymentMode))fail('Invalid payment mode');
+ const pick=(key,col)=>b[key]!==undefined?b[key]:old?.emp_code===code?old[col]:emp?.[col];
+ return {format_version:2,company_name:company,company_address:old?.format_version===2&&old.company_name===company?old.company_address:address,month:p.slice(0,7),salary_period:p,emp_code:code,emp_name:text(pick('empName','emp_name'),'Employee name',true),department:text(pick('department','department'),'Department'),designation:text(pick('designation','designation'),'Designation'),father_name:text(pick('fatherName','father_name'),'Father name'),joining_date:date(pick('joiningDate','joining_date')),esi_no:text(pick('esiNo','esi_no'),'ESI number',false,50),uan,basic_salary:money(basic),hra_salary:money(hra),gross_salary:money(basic+hra),att_total:Number(days)/2,att_wd:Number(paid)/2,basic_earnings:money(be),hra_earnings:money(he),total_earnings:money(earn),pf:money(pf),esi:money(esi),total_ded:money(ded),net_payable:money(earn-ded),payment_mode:b.paymentMode};}
+function v1(b){const result={};for(const [col,key] of legacy){const required=['id','companyName','month','code','empName'].includes(key);result[col]=text(b[key],key,required);}return result;}
+function idOf(request){return text(new URL(request.url).searchParams.get('id'),'ID',true);}
+async function auth(request) {
+  await connection();
 
-export async function POST(request) {
-  try {
-    // 1. Only Admin can save salary slips
-    const { error } = await requireAuth(['admin']);
-    if (error) return error;
+  const { error } = await requirePermission(
+    'can_manage_salary_slips'
+  );
 
-    // 2. Protect against cross-origin requests
-    const originError = verifyOrigin(request);
-    if (originError) return originError;
-
-    // 3. Limit request size before parsing JSON
-    const contentLength = Number(
-      request.headers.get('content-length')
-    );
-
-    if (
-      Number.isFinite(contentLength) &&
-      contentLength > 100000
-    ) {
-      return NextResponse.json(
-        { error: 'Request body too large' },
-        { status: 413 }
-      );
-    }
-
-    const body = await request.json();
-
-    if (
-      !body ||
-      typeof body !== 'object' ||
-      Array.isArray(body)
-    ) {
-      return NextResponse.json(
-        { error: 'Invalid request body' },
-        { status: 400 }
-      );
-    }
-
-    // 4. Validate required fields
-    const requiredFields = [
-      'id',
-      'companyName',
-      'month',
-      'code',
-      'empName'
-    ];
-
-    for (const field of requiredFields) {
-      if (
-        body[field] === undefined ||
-        body[field] === null ||
-        String(body[field]).trim() === ''
-      ) {
-        return NextResponse.json(
-          { error: `${field} is required` },
-          { status: 400 }
-        );
-      }
-    }
-
-    // 5. Reject unsupported value types
-    for (const [, field] of fields) {
-      const value = body[field];
-
-      if (
-        value !== undefined &&
-        value !== null &&
-        typeof value !== 'string' &&
-        typeof value !== 'number'
-      ) {
-        return NextResponse.json(
-          { error: `Invalid value for ${field}` },
-          { status: 400 }
-        );
-      }
-
-      if (
-        typeof value === 'string' &&
-        value.length > 1000
-      ) {
-        return NextResponse.json(
-          { error: `${field} is too long` },
-          { status: 400 }
-        );
-      }
-    }
-
-    // 6. Preserve existing field mapping
-    const columns = fields.map(([column]) => column);
-    const values = fields.map(
-      ([, field]) => body[field] ?? null
-    );
-
-    const placeholders = fields.map(() => '?').join(', ');
-
-    await query({
-      query: `
-        INSERT INTO salary_slips
-        (${columns.join(', ')})
-        VALUES (${placeholders})
-      `,
-      values
-    });
-
-    return NextResponse.json(
-      { message: 'Salary Slip saved successfully' },
-      { status: 201 }
-    );
-
-  } catch (error) {
-    console.error('Salary Save Error:', error);
-
-    if (error.code === '23505' || error.code === 'ER_DUP_ENTRY') {
-      return NextResponse.json(
-        { error: 'Salary slip already exists' },
-        { status: 409 }
-      );
-    }
-
-    if (error instanceof SyntaxError) {
-      return NextResponse.json(
-        { error: 'Invalid JSON request' },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
-  }
+  return error || (request && verifyOrigin(request)) || null;
 }
+export async function GET(request){try{const error=await auth();if(error)return error;const id=new URL(request.url).searchParams.get('id');const data=await query({query:`SELECT *, joining_date::text AS joining_date, salary_period::text AS salary_period FROM salary_slips ${id?'WHERE id = ?':''} ORDER BY created_at DESC NULLS LAST`,values:id?[id]:[]});if(id&&!data.length)return json({error:'Salary slip not found'},404);return json({success:true,data:id?data[0]:data});}catch(e){return handle(e);}}
+export async function POST(request){try{const error=await auth(request);if(error)return error;const b=await bodyOf(request);const version=b.formatVersion??1;if(![1,2].includes(version))fail('Invalid format version');const data=version===2?{id:randomUUID(),...await v2(b)}:v1(b);const keys=Object.keys(data);const rows=await query({query:`INSERT INTO salary_slips (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) RETURNING *`,values:Object.values(data)});return json({success:true,message:'Salary Slip saved successfully',data:rows[0]},201);}catch(e){return handle(e);}}
+export async function PUT(request){try{const error=await auth(request);if(error)return error;const id=idOf(request),b=await bodyOf(request);const rows=await query({query:'SELECT *, joining_date::text AS joining_date FROM salary_slips WHERE id = ?',values:[id]});const old=rows[0];if(!old)fail('Salary slip not found',404);if(b.formatVersion!==undefined&&b.formatVersion!==old.format_version)fail('Cannot change salary slip format');const data=old.format_version===2?await v2(b,old):v1({...b,id});delete data.id;const updated=await query({query:`UPDATE salary_slips SET ${Object.keys(data).map(k=>k+' = ?').join(',')}, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *`,values:[...Object.values(data),id]});if(!updated.length)fail('Salary slip not found',404);return json({success:true,message:'Salary slip updated',data:updated[0]});}catch(e){return handle(e);}}
+export async function DELETE(request){try{const error=await auth(request);if(error)return error;const rows=await query({query:'DELETE FROM salary_slips WHERE id = ? RETURNING id',values:[idOf(request)]});if(!rows.length)fail('Salary slip not found',404);return json({success:true,message:'Salary slip deleted'});}catch(e){return handle(e);}}
