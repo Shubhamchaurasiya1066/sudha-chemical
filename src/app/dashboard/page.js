@@ -21,6 +21,13 @@ const modules = [
   { title: "Inventory", desc: "Live stock & alerts", href: "/inventory", icon: "📦", color: "from-orange-500 to-amber-400" },
   { title: "Employee Profile", desc: "Manage employee details & records", href: "/employee-profile", icon: "👨‍💼", color: "from-sky-500 to-blue-600", adminGroup: true },
   { title: "Salary Slip", desc: "Generate & manage employee salary slips", href: "/salary-slip", icon: "💳", color: "from-emerald-500 to-green-600", adminGroup: true },
+  {
+  title: "Travelling Allowance",
+  desc: "Create and manage employee travelling bills",
+  href: "/travel-allowance",
+  icon: "✈️",
+  color: "from-cyan-500 to-teal-400",
+},
   { title: "Users", desc: "Manage staff access", href: "/users", icon: "👥", color: "from-fuchsia-500 to-pink-400", adminGroup: true },
 ];
 const money = v => new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR",maximumFractionDigits:0}).format(Number(v)||0);
