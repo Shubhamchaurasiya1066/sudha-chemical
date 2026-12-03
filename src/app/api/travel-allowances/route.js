@@ -1,7 +1,6 @@
 import { NextResponse, connection } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
 import { query, transaction } from '@/lib/db';
-import { requireAuth } from '@/lib/requireAuth';
 import { verifyOrigin } from '@/lib/verifyOrigin';
 
 const COMPANIES = [
@@ -27,8 +26,7 @@ function handleError(error) {
 }
 async function authorize(request, write = false) {
   await connection();
-  const { error } = await requireAuth(['admin', 'staff']);
-  return error || (write && verifyOrigin(request)) || null;
+  return (write && verifyOrigin(request)) || null;
 }
 function text(value, label, max, required = false) {
   if (value == null) value = '';

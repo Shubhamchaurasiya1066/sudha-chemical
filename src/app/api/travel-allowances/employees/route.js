@@ -1,15 +1,10 @@
 import { NextResponse, connection } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { query } from "@/lib/db";
-import { requireAuth } from "@/lib/requireAuth";
 
 export async function GET() {
   try {
     await connection();
-
-    const { error } = await requireAuth(["admin", "staff"]);
-
-    if (error) return error;
 
     const employees = await query({
       query: `

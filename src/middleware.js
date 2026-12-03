@@ -25,12 +25,16 @@ export async function middleware(request) {
     path === '/products' ||
     path.startsWith('/products/') ||
     path === '/clients' ||
-    path === '/contact';
+    path === '/contact' ||
+    path === '/travel-allowance' ||
+    path.startsWith('/travel-allowance/');
 
   // Future public website endpoints
   const isPublicApi =
     path === '/api/public' ||
-    path.startsWith('/api/public/');
+    path.startsWith('/api/public/') ||
+    path === '/api/travel-allowances' ||
+    path.startsWith('/api/travel-allowances/');
 
   // Public endpoints ke liye authentication nahi
   if (isLoginApi || isPublicApi || isPublicPage) {
