@@ -54,7 +54,7 @@ const defaultManufacturers = [
 // ✅ NAYA: Destination mapping
 const manufacturerDestinations = {
     "DCM Shriram Industries Ltd.": ["Kota", "Jhagadia"],
-    "Grassim Industries Limited": ["Rehla", "Renukoot", "Magda"],
+    "Grassim Industries Limited": ["Rehla", "Renukoot", "Nagda"],
     "Khaitan Chemicals and Fertilizers Limited": ["Jhansi", "Maluan", "Rajnandgoan", "Nimrani"],
 };
 
