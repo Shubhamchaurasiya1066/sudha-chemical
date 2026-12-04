@@ -64,29 +64,37 @@ function getId(request, required = true) {
 function validate(b) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) fail('Invalid request body');
   if (!COMPANIES.includes(b.companyName)) fail('Invalid company name');
-  if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > 100) fail('Enter 1 to 100 journeys');
+  if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > 100) fail('Enter 1 to 100 expense entries');
   let total = 0n;
   const items = b.items.map((r,i) => {
-    if (!r || typeof r !== 'object' || Array.isArray(r)) fail(`Invalid journey ${i+1}`);
-    const fromDate = date(r.fromDate, 'From Date');
-    const toDate = date(r.toDate, 'To Date');
-    if (toDate < fromDate) fail(`Journey ${i+1}: To Date cannot precede From Date`);
-    const expenses = ['transport','food','accommodation','others'].map(k => cents(r[k], k));
+    if (!r || typeof r !== 'object' || Array.isArray(r)) fail(`Invalid entry ${i+1}`);
+    const entryDate = date(r.date, 'Date');
+    const fare = cents(r.fare, 'Fare');
+    const local = cents(r.localConveyance, 'Local Conveyance');
+    const lodging = cents(r.lodging, 'Lodging');
+    const food = cents(r.food, 'Food');
+    const phone = cents(r.phone, 'Phone');
+    const misc = cents(r.misc, 'Miscellaneous');
+    const expenses = [fare, local, lodging, food, phone, misc];
     total += expenses.reduce((a,v)=>a+v,0n);
     if (total > MAX) fail('Total charges exceed allowed limit');
-    return [i+1, text(r.fromPlace,'From Place',200,true), fromDate,
-      text(r.toPlace,'To Place',200,true), toDate, text(r.purpose,'Purpose',2000),
-      decimal(cents(r.kms,'Kms',999999999999n)), text(r.modeOfTravel,'Mode of Travel',100),
-      ...expenses.map(decimal)];
+    const time = text(r.time,'Time',20);
+    if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail(`Entry ${i+1}: invalid time`);
+    const particulars = text(r.particulars,'Particulars',200,true);
+    return [i+1, particulars, entryDate, '', entryDate, time, decimal(phone),
+      decimal(local), decimal(fare), decimal(food), decimal(lodging), decimal(misc),
+      entryDate, time || null, particulars, decimal(fare), decimal(local),
+      decimal(lodging), decimal(phone), decimal(misc)];
   });
   return { items, header: [b.companyName, text(b.empId,'Employee ID',50,true),
     text(b.empName,'Employee Name',150,true), text(b.designation,'Designation',150),
-    text(b.department,'Department',150), decimal(total), decimal(cents(b.cashAdvance,'Cash Advance'))] };
+    text(b.remarks,'Remarks',150), decimal(total), '0.00'] };
 }
 async function loadBill(run,id) {
   const rows = await run('SELECT * FROM public.travel_allowances WHERE id = $1', [id]);
   if (!rows.length) throw new NotFound();
-  const items = await run(`SELECT *, from_date::text AS from_date, to_date::text AS to_date
+  const items = await run(`SELECT *, from_date::text AS from_date, to_date::text AS to_date,
+      entry_date::text AS entry_date, to_char(entry_time, 'HH24:MI') AS entry_time
     FROM public.travel_allowance_items WHERE travel_allowance_id = $1 ORDER BY serial_no`, [id]);
   return { ...rows[0], items };
 }
@@ -114,21 +122,22 @@ async function save(request, edit) {
       let billId = id;
       if (edit) {
         const rows = await run(`UPDATE public.travel_allowances SET company_name=$1, emp_id=$2,
-          emp_name=$3, designation=$4, department=$5, total_charges=$6, cash_advance=$7,
+          emp_name=$3, designation=$4, department=$5, remarks=$5, total_charges=$6, cash_advance=$7,
           updated_at=CURRENT_TIMESTAMP WHERE id=$8 RETURNING id`, [...header,id]);
         if (!rows.length) throw new NotFound();
         await run('DELETE FROM public.travel_allowance_items WHERE travel_allowance_id=$1',[id]);
       } else {
         const rows = await run(`INSERT INTO public.travel_allowances
-          (company_name,emp_id,emp_name,designation,department,total_charges,cash_advance)
-          VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,header);
+          (company_name,emp_id,emp_name,designation,department,remarks,total_charges,cash_advance)
+          VALUES ($1,$2,$3,$4,$5,$5,$6,$7) RETURNING id`,header);
         billId = rows[0].id;
       }
       for (const item of items) {
         await run(`INSERT INTO public.travel_allowance_items
           (travel_allowance_id,serial_no,from_place,from_date,to_place,to_date,purpose,kms,
-           mode_of_travel,transport,food,accommodation,others)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[billId,...item]);
+           mode_of_travel,transport,food,accommodation,others,entry_date,entry_time,
+           particulars,fare,local_conveyance,lodging,phone,misc)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,[billId,...item]);
       }
       return loadBill(run,billId);
     });
