@@ -13,12 +13,21 @@ export async function GET() {
     if (error) return error;
 
     // 2. Fetch purchase orders
-    const [purchases, sales] = await Promise.all([
+    const [purchases, dispatches, sales] = await Promise.all([
       query({
         query: `
           SELECT *
           FROM purchase_orders
           ORDER BY created_at DESC
+        `
+      }),
+      query({
+        query: `
+          SELECT d.*, s.order_number, s.manufacturer_name, s.company_name,
+                 COALESCE(s.rate, d.rate) AS sale_rate
+          FROM dispatch_orders d
+          LEFT JOIN sales_orders s ON s.id = d.sales_order_id
+          ORDER BY d.created_at DESC
         `
       }),
       query({
@@ -84,11 +93,28 @@ export async function GET() {
       exFor: row.ex_for || ''
     }));
 
+    const formattedDispatches = dispatches.map((row) => ({
+      id: row.id,
+      salesOrderId: row.sales_order_id || '',
+      orderNumber: row.order_number || '',
+      companyName: row.company_name || '',
+      manufacturerName: row.manufacturer_name || '',
+      customerName: row.customer_name || '',
+      itemName: row.item_name,
+      qty: Number(row.qty),
+      qtyUnit: row.qty_unit,
+      rate: Number(row.sale_rate || 0),
+      place: row.place || '',
+      dispatchDate: row.date,
+      createdAt: row.created_at,
+    }));
+
     // 6. Prevent caching of sensitive reports
     return NextResponse.json(
       {
         purchases: formattedPurchases,
-        sales: formattedSales
+        sales: formattedSales,
+        dispatches: formattedDispatches
       },
       {
         status: 200,

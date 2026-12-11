@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 const ITEM_OPTIONS = [
   "Sulphuric Acid (98%)",
@@ -11,13 +12,24 @@ const ITEM_OPTIONS = [
   "Acetic Acid",
   "Caustic Soda Lye",
   "Soda Ash",
-  "Caustic Soda Flakes",
+  "Caustic Soda Flakes",       
   "Citric Acid",
   "Oleum(23%)",
 ];
 
 const GODOWN_LOCATIONS = ["Main Godown", "Factory Godown", "Warehouse A", "Warehouse B"];
 const GST_OPTIONS = ["0", "5", "12", "18", "28"];
+const PAYMENT_TERM_OPTIONS = [
+  "Advance Payment",
+  "Cash on Delivery",
+  "2-3 Days",
+  "7-10 Days",
+  "15 Days",
+  "30 Days",
+  "45 Days",
+  "60 Days",
+  "90 Days",
+];
 
 function SearchableSelect({ options, value, onChange, placeholder = "Search item..." }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -90,6 +102,7 @@ function SearchableSelect({ options, value, onChange, placeholder = "Search item
 }
 
 const initialForm = {
+  salesOrderId: "",
   date: new Date().toISOString().slice(0, 10),
   godownLocation: GODOWN_LOCATIONS[0],
   customerName: "",
@@ -100,6 +113,9 @@ const initialForm = {
   qty: "",
   qtyUnit: "KG",
   transportName: "",
+  freight: "",
+  paymentTerms: "",
+  invoiceNumber: "",
 };
 
 const inputClass =
@@ -107,12 +123,15 @@ const inputClass =
 const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
 
 export default function DispatchOrderPage() {
+  const router = useRouter();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [orders, setOrders] = useState([]);
   const [isReady, setIsReady] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [linkedSale, setLinkedSale] = useState(null);
+  const [salesOrders, setSalesOrders] = useState([]);
   
   const [editingId, setEditingId] = useState(null);
 
@@ -132,7 +151,38 @@ export default function DispatchOrderPage() {
 
   useEffect(() => {
     fetchOrders();
+    const salesOrderId = new URLSearchParams(window.location.search).get("salesOrderId");
+    loadLinkedSale(salesOrderId);
   }, []);
+
+  async function loadLinkedSale(salesOrderId, prefill = true) {
+    try {
+      const res = await fetch('/api/sales-orders');
+      const data = await res.json();
+      setSalesOrders(Array.isArray(data.orders) ? data.orders : []);
+      if (!salesOrderId) return;
+      const sale = Array.isArray(data.orders) ? data.orders.find((order) => String(order.id) === String(salesOrderId)) : null;
+      if (!sale) throw new Error("Sales order not found.");
+      setLinkedSale(sale);
+      if (prefill) {
+        setForm((previous) => ({
+          ...previous,
+          salesOrderId: sale.id,
+          customerName: sale.customerName || "",
+          place: sale.place || "",
+          itemName: sale.itemName || "",
+          rate: sale.rate ?? "",
+          gst: sale.gstExtra === false ? "0" : "18",
+          qty: sale.remainingQty ?? "",
+          qtyUnit: sale.qtyUnit || "KG",
+          freight: sale.freight ?? "",
+          paymentTerms: sale.paymentTerms || "",
+        }));
+      }
+    } catch (error) {
+      alert(error.message || "Unable to load linked sales order.");
+    }
+  }
 
   function updateField(e) {
     const { name, value } = e.target;
@@ -148,7 +198,13 @@ export default function DispatchOrderPage() {
     if (!form.itemName) next.itemName = "Item is required.";
     if (!form.rate || Number(form.rate) <= 0) next.rate = "Enter a valid rate.";
     if (!form.qty || Number(form.qty) <= 0) next.qty = "Enter a valid quantity.";
+    if (linkedSale && Number(form.qty) > Number(linkedSale.remainingQty) + (editingId ? Number(orders.find((order) => order.id === editingId)?.qty || 0) : 0)) {
+      next.qty = `Only ${linkedSale.remainingQty} ${linkedSale.qtyUnit} is remaining.`;
+    }
     if (!form.transportName.trim()) next.transportName = "Transport Name is required.";
+    if (form.freight !== "" && (!Number.isFinite(Number(form.freight)) || Number(form.freight) < 0)) {
+      next.freight = "Enter a valid non-negative freight amount.";
+    }
     return next;
   }
 
@@ -157,7 +213,7 @@ export default function DispatchOrderPage() {
     setIsSaving(true);
     const baseAmount = Number(form.qty) * Number(form.rate);
     const gstAmount = (baseAmount * Number(form.gst)) / 100;
-    const totalAmount = baseAmount + gstAmount;
+    const totalAmount = baseAmount + gstAmount + (Number(form.freight) || 0);
 
     const payload = { ...form, totalAmount };
 
@@ -182,10 +238,13 @@ export default function DispatchOrderPage() {
 
       if (res.ok && data.success) {
         await fetchOrders();
+        const returnToSale = Boolean(form.salesOrderId) && !editingId;
         setForm(initialForm);
+        setLinkedSale(null);
         setEditingId(null);
         setErrors({});
         alert("Order saved successfully!");
+        if (returnToSale) router.push("/sales-orders");
       } else {
         alert("Failed to save: " + (data.message || "Unknown error"));
       }
@@ -206,7 +265,8 @@ export default function DispatchOrderPage() {
 
       const baseAmount = Number(orderData.qty) * Number(orderData.rate);
       const gstAmount = (baseAmount * Number(orderData.gst)) / 100;
-      const totalAmount = baseAmount + gstAmount;
+      const freightAmount = Number(orderData.freight) || 0;
+      const totalAmount = baseAmount + gstAmount + freightAmount;
 
       const htmlContent = `
         <div style="font-family: 'Times New Roman', Times, serif; padding: 15mm; color: #000; background: #fff; width: 210mm; box-sizing: border-box;">
@@ -226,6 +286,8 @@ export default function DispatchOrderPage() {
             <div style="width: 48%;">
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Date:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${formatDate(orderData.date)}</div></div>
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Transport:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.transportName)}</div></div>
+              <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Invoice No.:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.invoiceNumber || '-')}</div></div>
+              <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Payment Terms:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.paymentTerms || '-')}</div></div>
             </div>
           </div>
 
@@ -261,6 +323,10 @@ export default function DispatchOrderPage() {
               <tr>
                 <td style="padding: 5px 8px; font-weight: bold; text-align: right;">GST (${orderData.gst}%):</td>
                 <td style="padding: 5px 8px; text-align: right;">₹ ${gstAmount.toFixed(2)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 5px 8px; font-weight: bold; text-align: right;">Freight:</td>
+                <td style="padding: 5px 8px; text-align: right;">₹ ${freightAmount.toFixed(2)}</td>
               </tr>
               <tr>
                 <td style="padding: 8px; font-weight: bold; text-align: right; border-top: 2px solid #000; border-bottom: 2px solid #000; font-size: 16px;">Grand Total:</td>
@@ -333,8 +399,11 @@ export default function DispatchOrderPage() {
     await generatePDF(form);
   }
 
-  function handleEdit(order) {
+  async function handleEdit(order) {
+    if (order.salesOrderId) await loadLinkedSale(order.salesOrderId, false);
+    else setLinkedSale(null);
     setForm({
+      salesOrderId: order.salesOrderId || "",
       date: order.date,
       godownLocation: order.godownLocation,
       customerName: order.customerName,
@@ -345,6 +414,9 @@ export default function DispatchOrderPage() {
       qty: order.qty,
       qtyUnit: order.qtyUnit,
       transportName: order.transportName,
+      freight: order.freight ?? "",
+      paymentTerms: order.paymentTerms || "",
+      invoiceNumber: order.invoiceNumber || "",
     });
     setEditingId(order.id);
     setErrors({});
@@ -354,6 +426,7 @@ export default function DispatchOrderPage() {
   function cancelEdit() {
     setEditingId(null);
     setForm(initialForm);
+    setLinkedSale(null);
     setErrors({});
   }
 
@@ -409,6 +482,25 @@ export default function DispatchOrderPage() {
 
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8 mb-10">
           <form className="space-y-6" onSubmit={handleSave}>
+            {!linkedSale && salesOrders.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <label className={labelClass}>Link Sales Order (optional)</label>
+                <select value={form.salesOrderId} onChange={(event) => event.target.value && loadLinkedSale(event.target.value)} className={inputClass}>
+                  <option value="">Standalone dispatch</option>
+                  {salesOrders.filter((sale) => Number(sale.remainingQty) > 0).map((sale) => <option key={sale.id} value={sale.id}>{sale.orderNumber} · {sale.customerName} · Remaining {sale.remainingQty} {sale.qtyUnit}</option>)}
+                </select>
+                <p className="mt-2 text-xs text-slate-500">Purane standalone dispatch ko Edit karke yahan se uske correct Sales Order se link bhi kar sakte hain.</p>
+              </div>
+            )}
+            {linkedSale && (
+              <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div><p className="text-xs font-bold uppercase tracking-widest text-blue-600">Linked Sales Order</p><p className="mt-1 text-lg font-black text-blue-950">{linkedSale.orderNumber}</p><p className="mt-1 text-sm text-blue-700">{linkedSale.customerName} · {linkedSale.itemName}</p></div>
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded-xl bg-white px-3 py-2"><p className="text-slate-400">Ordered</p><p className="font-black text-slate-800">{linkedSale.qty} {linkedSale.qtyUnit}</p></div><div className="rounded-xl bg-white px-3 py-2"><p className="text-slate-400">Dispatched</p><p className="font-black text-blue-700">{linkedSale.dispatchedQty} {linkedSale.qtyUnit}</p></div><div className="rounded-xl bg-white px-3 py-2"><p className="text-slate-400">Remaining</p><p className="font-black text-amber-700">{linkedSale.remainingQty} {linkedSale.qtyUnit}</p></div></div>
+                </div>
+                <p className="mt-3 text-xs font-semibold text-blue-700">Customer, item, rate and unit Sales Order se locked hain. Aap remaining quantity ko multiple partial dispatches mein save kar sakte hain.</p>
+              </div>
+            )}
             
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
@@ -427,19 +519,19 @@ export default function DispatchOrderPage() {
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label className={labelClass}>Customer Name <span className="text-red-500">*</span></label>
-                <input name="customerName" value={form.customerName} onChange={updateField} className={inputClass} placeholder="e.g. SHRIRAM ALKALI" />
+                <input name="customerName" value={form.customerName} onChange={updateField} readOnly={Boolean(linkedSale)} className={inputClass + (linkedSale ? " bg-slate-100" : "")} placeholder="e.g. SHRIRAM ALKALI" />
                 {errors.customerName && <p className="text-xs text-red-600 mt-1">{errors.customerName}</p>}
               </div>
               <div>
                 <label className={labelClass}>Place <span className="text-red-500">*</span></label>
-                <input name="place" value={form.place} onChange={updateField} className={inputClass} placeholder="e.g. Gwalior" />
+                <input name="place" value={form.place} onChange={updateField} readOnly={Boolean(linkedSale)} className={inputClass + (linkedSale ? " bg-slate-100" : "")} placeholder="e.g. Gwalior" />
                 {errors.place && <p className="text-xs text-red-600 mt-1">{errors.place}</p>}
               </div>
             </div>
 
             <div>
               <label className={labelClass}>Item / Material <span className="text-red-500">*</span></label>
-              <SearchableSelect 
+              {linkedSale ? <div className={inputClass + " bg-slate-100 font-semibold"}>{form.itemName}</div> : <SearchableSelect
                 options={ITEM_OPTIONS}
                 value={form.itemName}
                 onChange={(val) => {
@@ -447,14 +539,14 @@ export default function DispatchOrderPage() {
                   setErrors(prev => ({ ...prev, itemName: "" }));
                 }}
                 placeholder="Search item..."
-              />
+              />}
               {errors.itemName && <p className="text-xs text-red-600 mt-1">{errors.itemName}</p>}
             </div>
 
             <div className="grid gap-5 sm:grid-cols-3">
               <div>
                 <label className={labelClass}>Rate (₹) <span className="text-red-500">*</span></label>
-                <input name="rate" type="number" min="0" step="0.01" value={form.rate} onChange={updateField} className={inputClass} placeholder="e.g. 1500" />
+                <input name="rate" type="number" min="0" step="0.01" value={form.rate} onChange={updateField} readOnly={Boolean(linkedSale)} className={inputClass + (linkedSale ? " bg-slate-100" : "")} placeholder="e.g. 1500" />
                 {errors.rate && <p className="text-xs text-red-600 mt-1">{errors.rate}</p>}
               </div>
               <div>
@@ -466,8 +558,8 @@ export default function DispatchOrderPage() {
               <div>
                 <label className={labelClass}>Qty <span className="text-red-500">*</span></label>
                 <div className="flex gap-2">
-                  <input name="qty" type="number" min="0.001" step="any" value={form.qty} onChange={updateField} className={inputClass} placeholder="e.g. 100" />
-                  <select name="qtyUnit" value={form.qtyUnit} onChange={updateField} className={inputClass + " max-w-[90px]"}>
+                  <input name="qty" type="number" min="0.001" max={linkedSale ? Number(linkedSale.remainingQty) + (editingId ? Number(orders.find((order) => order.id === editingId)?.qty || 0) : 0) : undefined} step="any" value={form.qty} onChange={updateField} className={inputClass} placeholder="e.g. 100" />
+                  <select name="qtyUnit" value={form.qtyUnit} onChange={updateField} disabled={Boolean(linkedSale)} className={inputClass + " max-w-[90px] disabled:bg-slate-100"}>
                     <option value="KG">KG</option>
                     <option value="MT">MT</option>
                     <option value="L">L</option>
@@ -486,6 +578,30 @@ export default function DispatchOrderPage() {
               {errors.transportName && <p className="text-xs text-red-600 mt-1">{errors.transportName}</p>}
             </div>
 
+            <div className="grid gap-5 sm:grid-cols-3">
+              <div>
+                <label className={labelClass}>Freight (₹)</label>
+                <input name="freight" type="number" min="0" step="0.01" value={form.freight} onChange={updateField} className={inputClass} placeholder="e.g. 2500" />
+                {errors.freight && <p className="text-xs text-red-600 mt-1">{errors.freight}</p>}
+              </div>
+              <div>
+                <label className={labelClass}>Payment Terms</label>
+                <select name="paymentTerms" value={form.paymentTerms} onChange={updateField} className={inputClass}>
+                  <option value="">Select payment terms</option>
+                  {form.paymentTerms && !PAYMENT_TERM_OPTIONS.includes(form.paymentTerms) && (
+                    <option value={form.paymentTerms}>{form.paymentTerms}</option>
+                  )}
+                  {PAYMENT_TERM_OPTIONS.map((term) => (
+                    <option key={term} value={term}>{term}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Invoice Number</label>
+                <input name="invoiceNumber" value={form.invoiceNumber} onChange={updateField} className={inputClass} placeholder="e.g. INV-2026-001" />
+              </div>
+            </div>
+
             <div className="rounded-xl bg-slate-50 p-4 border border-slate-200 mt-6">
               <p className="text-sm font-bold text-slate-700 mb-2">Amount Calculation:</p>
               <div className="flex justify-between text-sm py-1 border-b border-slate-200">
@@ -496,9 +612,13 @@ export default function DispatchOrderPage() {
                 <span className="text-slate-600">GST ({form.gst}%):</span>
                 <span className="font-semibold">₹ {(((Number(form.qty) || 0) * (Number(form.rate) || 0) * Number(form.gst)) / 100).toFixed(2)}</span>
               </div>
+              <div className="flex justify-between text-sm py-1 border-b border-slate-200">
+                <span className="text-slate-600">Freight:</span>
+                <span className="font-semibold">₹ {(Number(form.freight) || 0).toFixed(2)}</span>
+              </div>
               <div className="flex justify-between text-base font-bold text-emerald-700 pt-2">
                 <span>Grand Total:</span>
-                <span>₹ {(((Number(form.qty) || 0) * (Number(form.rate) || 0)) + (((Number(form.qty) || 0) * (Number(form.rate) || 0) * Number(form.gst)) / 100)).toFixed(2)}</span>
+                <span>₹ {(((Number(form.qty) || 0) * (Number(form.rate) || 0)) + (((Number(form.qty) || 0) * (Number(form.rate) || 0) * Number(form.gst)) / 100) + (Number(form.freight) || 0)).toFixed(2)}</span>
               </div>
             </div>
 
@@ -554,6 +674,7 @@ export default function DispatchOrderPage() {
                     <th className="px-5 py-4 font-bold">Customer / Place</th>
                     <th className="px-5 py-4 font-bold">Item</th>
                     <th className="px-5 py-4 font-bold">Qty</th>
+                    <th className="px-5 py-4 font-bold">Invoice / Terms</th>
                     <th className="px-5 py-4 font-bold">Total Amount</th>
                     <th className="px-5 py-4 font-bold text-center">Actions</th>
                   </tr>
@@ -565,9 +686,14 @@ export default function DispatchOrderPage() {
                       <td className="px-5 py-4">
                         <p className="font-bold text-slate-800">{o.customerName}</p>
                         <p className="text-xs text-slate-500">{o.place}</p>
+                        {o.salesOrderNumber && <p className="mt-1 inline-block rounded bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700">Sale: {o.salesOrderNumber}</p>}
                       </td>
                       <td className="px-5 py-4 font-semibold text-slate-700">{o.itemName}</td>
                       <td className="px-5 py-4 font-bold text-slate-700">{o.qty} {o.qtyUnit}</td>
+                      <td className="px-5 py-4">
+                        <p className="font-semibold text-slate-700">{o.invoiceNumber || "-"}</p>
+                        <p className="text-xs text-slate-500">{o.paymentTerms || "-"} · Freight ₹{Number(o.freight || 0).toFixed(2)}</p>
+                      </td>
                       <td className="px-5 py-4 font-bold text-emerald-700">₹ {Number(o.totalAmount).toFixed(2)}</td>
                       <td className="px-5 py-4 text-center">
                         <div className="flex items-center justify-center gap-2">

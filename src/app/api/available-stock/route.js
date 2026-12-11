@@ -4,12 +4,14 @@ import { connection, NextResponse } from 'next/server';
 export async function GET() {
   try {
     await connection();
-    const [purchases, sales] = await Promise.all([
+    const [purchases, dispatches] = await Promise.all([
       query({
         query: 'SELECT manufacturer_name, place, item_name, qty_unit, qty FROM purchase_orders'
       }),
       query({
-        query: 'SELECT manufacturer_name, place, item_name, qty_unit, qty, status FROM sales_orders'
+        query: `SELECT s.manufacturer_name, s.place, d.item_name, d.qty_unit, d.qty
+          FROM dispatch_orders d
+          LEFT JOIN sales_orders s ON s.id = d.sales_order_id`
       }),
     ]);
 
@@ -35,11 +37,8 @@ export async function GET() {
       stockMap.get(key).purchasedQty += Number(row.qty) || 0;
     });
 
-    // 2. Sales minus karo
-    sales.forEach(row => {
-      // Agar sale cancel hai toh ignore karo (optional logic)
-      if (row.status === "Cancelled") return; 
-
+    // 2. Sirf actual dispatch stock se minus karo
+    dispatches.forEach(row => {
       const key = getKey(row.manufacturer_name, row.place, row.item_name, row.qty_unit);
       if (!stockMap.has(key)) {
         // Agar purchase nahi hui par sale hai (negative stock scenario)

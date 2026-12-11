@@ -5,10 +5,24 @@ import { NextResponse } from 'next/server';
 export async function GET() {
   try {
     const results = await query({
-      query: 'SELECT * FROM sales_orders ORDER BY created_at DESC',
+      query: `SELECT s.*,
+        COALESCE(d.dispatched_qty, 0) AS dispatched_qty,
+        COALESCE(d.dispatch_count, 0) AS dispatch_count
+        FROM sales_orders s
+        LEFT JOIN (
+          SELECT sales_order_id, SUM(qty) AS dispatched_qty, COUNT(*) AS dispatch_count
+          FROM dispatch_orders
+          WHERE sales_order_id IS NOT NULL
+          GROUP BY sales_order_id
+        ) d ON d.sales_order_id = s.id
+        ORDER BY s.created_at DESC`,
     });
     
-    const orders = results.map(row => ({
+    const orders = results.map(row => {
+      const orderedQty = Number(row.qty) || 0;
+      const dispatchedQty = Number(row.dispatched_qty) || 0;
+      const remainingQty = Math.max(orderedQty - dispatchedQty, 0);
+      return ({
       id: row.id,
       orderNumber: row.order_number,
       companyName: row.company_name,
@@ -19,7 +33,7 @@ export async function GET() {
       customerNumber: row.customer_number,
       emailId: row.customer_email,
       itemName: row.item_name,
-      qty: row.qty,
+      qty: orderedQty,
       qtyUnit: row.qty_unit,
       rate: row.rate,
       freight: row.freight,
@@ -33,7 +47,12 @@ export async function GET() {
       filledBy: row.filled_by,
       status: row.status,
       orderDate: row.order_date,
-    }));
+      dispatchedQty,
+      remainingQty,
+      dispatchCount: Number(row.dispatch_count) || 0,
+      dispatchStatus: dispatchedQty <= 0 ? 'Pending' : remainingQty > 0 ? 'Partially Dispatched' : 'Fully Dispatched',
+    });
+    });
 
     return NextResponse.json({ orders }, { status: 200 });
   } catch (error) {
@@ -87,6 +106,25 @@ export async function PUT(request) {
       brokerEmailId, filledBy
     } = body;
 
+    const existing = await query({
+      query: `SELECT s.*, COALESCE(SUM(d.qty), 0) AS dispatched_qty
+        FROM sales_orders s
+        LEFT JOIN dispatch_orders d ON d.sales_order_id = s.id
+        WHERE s.id = ?
+        GROUP BY s.id`,
+      values: [id],
+    });
+    const current = existing[0];
+    if (!current) return NextResponse.json({ error: 'Sales Order not found' }, { status: 404 });
+
+    const dispatchedQty = Number(current.dispatched_qty) || 0;
+    if (Number(qty) < dispatchedQty) {
+      return NextResponse.json({ error: `Quantity cannot be less than already dispatched quantity (${dispatchedQty} ${current.qty_unit}).` }, { status: 400 });
+    }
+    if (dispatchedQty > 0 && (itemName !== current.item_name || qtyUnit !== current.qty_unit || manufacturerName !== current.manufacturer_name || place !== current.place)) {
+      return NextResponse.json({ error: 'Item, unit, manufacturer and destination cannot change after dispatch has started.' }, { status: 400 });
+    }
+
     await query({
       query: `UPDATE sales_orders SET 
         company_name = ?, manufacturer_name = ?, place = ?, customer_name = ?, 
@@ -116,6 +154,14 @@ export async function DELETE(request) {
     const id = searchParams.get('id');
 
     if (!id) return NextResponse.json({ error: "ID is required" }, { status: 400 });
+
+    const linkedDispatches = await query({
+      query: 'SELECT COUNT(*) AS count FROM dispatch_orders WHERE sales_order_id = ?',
+      values: [id],
+    });
+    if (Number(linkedDispatches[0]?.count) > 0) {
+      return NextResponse.json({ error: 'This sales order has dispatch records and cannot be deleted.' }, { status: 409 });
+    }
 
     await query({
       query: 'DELETE FROM sales_orders WHERE id = ?',

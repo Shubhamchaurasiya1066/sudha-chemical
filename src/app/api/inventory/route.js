@@ -9,14 +9,14 @@ export async function GET() {
 
     if (error) return error;
 
-    const [purchases, sales] = await Promise.all([
+    const [purchases, dispatches] = await Promise.all([
       query({ query: 'SELECT * FROM purchase_orders' }),
-      query({ query: 'SELECT * FROM sales_orders' }),
+      query({ query: 'SELECT * FROM dispatch_orders' }),
     ]);
 
     const response = NextResponse.json({
       purchases,
-      sales
+      dispatches
     });
 
     response.headers.set('Cache-Control', 'no-store');

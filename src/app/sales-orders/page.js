@@ -50,6 +50,7 @@ function downloadCSV(orders) {
         ["serialNo", "S.No."], ["orderNumber", "Order Number"], ["orderDate", "Order Date"],
         ["companyName", "Company Name"], ["manufacturerName", "Manufacturer / Trader"],
         ["place", "Place / Destination"], ["qty", "Quantity"], ["qtyUnit", "Quantity Unit"],
+        ["dispatchedQty", "Dispatched Quantity"], ["remainingQty", "Remaining Quantity"], ["dispatchStatus", "Dispatch Status"],
         ["filledBy", "Form Filled By"], ["ipAddress", "IP Address"], ["customerName", "Customer Name"],
         ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"],
         ["emailId", "Customer Email"], ["rate", "Rate"], ["gstExtra", "GST Extra"],
@@ -139,11 +140,12 @@ export default function SalesOrdersPage() {
         if (!window.confirm(`Delete Sales Order #${order.orderNumber}? This cannot be undone.`)) return;
         try {
             const res = await fetch(`/api/sales-orders?id=${order.id}`, { method: 'DELETE' });
+            const data = await res.json();
             if (res.ok) {
                 setNotice(`Sales Order #${order.orderNumber} deleted.`);
                 fetchOrders();
             } else {
-                setNotice("Failed to delete order.");
+                setNotice(data.error || "Failed to delete order.");
             }
         } catch {
             setNotice("Server connection error.");
@@ -187,13 +189,14 @@ export default function SalesOrdersPage() {
                 body: JSON.stringify(updatedOrder),
             });
 
+            const data = await res.json();
             if (res.ok) {
                 setEditingOrder(null);
                 setEditForm({});
                 setNotice(`Sales Order #${editingOrder.orderNumber} updated successfully.`);
                 fetchOrders();
             } else {
-                setNotice("Failed to update order in database.");
+                setNotice(data.error || "Failed to update order in database.");
             }
         } catch {
             setNotice("Server connection error.");
@@ -290,7 +293,7 @@ export default function SalesOrdersPage() {
                     <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
                         <div>
                             <h2 className="text-lg font-bold">Order Register</h2>
-                            <p className="mt-1 text-sm text-slate-500">Review saved orders and export records for sharing.</p>
+                            <p className="mt-1 text-sm text-slate-500">Track ordered, dispatched and remaining quantities. Stock reduces only after dispatch.</p>
                         </div>
                         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, company, item..." className={inputClass + " sm:min-w-64"} />
@@ -307,7 +310,7 @@ export default function SalesOrdersPage() {
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[1350px] text-left text-sm">
+                            <table className="w-full min-w-[1500px] text-left text-sm">
                                 <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
                                     <tr>
                                         <th className="px-5 py-4 font-bold">Order</th>
@@ -316,7 +319,7 @@ export default function SalesOrdersPage() {
                                         <th className="px-5 py-4 font-bold">Destination</th>
                                         <th className="px-5 py-4 font-bold">Customer</th>
                                         <th className="px-5 py-4 font-bold">Item Name</th>
-                                        <th className="px-5 py-4 font-bold">Quantity</th>
+                                        <th className="px-5 py-4 font-bold">Dispatch Progress</th>
                                         <th className="px-5 py-4 font-bold">Rate</th>
                                         <th className="px-5 py-4 font-bold">Filled By</th>
                                         <th className="px-5 py-4 font-bold">Actions</th>
@@ -337,11 +340,22 @@ export default function SalesOrdersPage() {
                                                 <p className="mt-1 text-xs text-slate-400">{order.customerNumber || "—"}</p>
                                             </td>
                                             <td className="px-5 py-4 font-medium text-slate-700">{order.itemName || "—"}</td>
-                                            <td className="px-5 py-4 font-semibold tabular-nums">{getQuantity(order)}</td>
+                                            <td className="min-w-52 px-5 py-4">
+                                                <div className="flex justify-between text-xs"><span className="font-bold text-slate-800">Ordered</span><span>{Number(order.qty).toLocaleString("en-IN")} {order.qtyUnit}</span></div>
+                                                <div className="mt-1 flex justify-between text-xs text-blue-700"><span>Dispatched</span><span className="font-bold">{Number(order.dispatchedQty || 0).toLocaleString("en-IN")} {order.qtyUnit}</span></div>
+                                                <div className="mt-1 flex justify-between text-xs text-amber-700"><span>Remaining</span><span className="font-bold">{Number(order.remainingQty || 0).toLocaleString("en-IN")} {order.qtyUnit}</span></div>
+                                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min((Number(order.dispatchedQty || 0) / Number(order.qty || 1)) * 100, 100)}%` }} /></div>
+                                                <span className={`mt-2 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${order.dispatchStatus === "Fully Dispatched" ? "bg-emerald-50 text-emerald-700" : order.dispatchStatus === "Partially Dispatched" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}>{order.dispatchStatus}</span>
+                                            </td>
                                             <td className="px-5 py-4 font-semibold tabular-nums">{money(order.rate)}</td>
                                             <td className="px-5 py-4 text-slate-700">{order.filledBy || "—"}</td>
                                             <td className="px-5 py-4">
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {Number(order.remainingQty) > 0 ? (
+                                                        <Link href={`/dispatch-order?salesOrderId=${encodeURIComponent(order.id)}`} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700">+ Dispatch</Link>
+                                                    ) : (
+                                                        <span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">Completed</span>
+                                                    )}
                                                     <button onClick={() => setSelectedOrder(order)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold hover:bg-blue-50">View</button>
                                                     <button onClick={() => startEdit(order)} className="rounded-lg border border-emerald-100 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50">Edit</button>
                                                     <button onClick={() => printOrder(order)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Print</button>
@@ -398,11 +412,14 @@ export default function SalesOrdersPage() {
                             <button onClick={() => setSelectedOrder(null)} className="rounded-xl border border-slate-700 px-3 py-2 hover:bg-slate-800">✕</button>
                         </div>
                         <div className="grid gap-4 p-6 sm:grid-cols-2">
+                            <div className="rounded-xl border border-blue-100 bg-blue-50 p-4"><p className="text-xs font-semibold text-blue-600">Dispatched Quantity</p><p className="mt-1 text-sm font-bold text-blue-900">{Number(selectedOrder.dispatchedQty || 0).toLocaleString("en-IN")} {selectedOrder.qtyUnit} ({selectedOrder.dispatchCount || 0} dispatches)</p></div>
+                            <div className="rounded-xl border border-amber-100 bg-amber-50 p-4"><p className="text-xs font-semibold text-amber-600">Remaining Quantity</p><p className="mt-1 text-sm font-bold text-amber-900">{Number(selectedOrder.remainingQty || 0).toLocaleString("en-IN")} {selectedOrder.qtyUnit}</p></div>
                             {[["Company Name", selectedOrder.companyName], ["Manufacturer / Trader", selectedOrder.manufacturerName], ["Order Date", selectedOrder.orderDate], ["Place / Destination", selectedOrder.place], ["Quantity", getQuantity(selectedOrder)], ["Form Filled By", selectedOrder.filledBy], ["Customer Name", selectedOrder.customerName], ["Customer Address", selectedOrder.customerAddress], ["Customer Number", selectedOrder.customerNumber], ["Customer Email", selectedOrder.emailId], ["Item Name", selectedOrder.itemName], ["Rate", money(selectedOrder.rate)], ["GST Extra", getGstExtra(selectedOrder)], ["Freight", money(selectedOrder.freight)], ["Ex/For", selectedOrder.exFor], ["Payment Terms", selectedOrder.paymentTerms], ["Broker Name", selectedOrder.brokerName], ["Broker Contact", selectedOrder.brokerContactNumber], ["Broker Email", selectedOrder.brokerEmailId], ["Other Person Name", selectedOrder.otherPersonName]].map(([label, value]) => (
                                 <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-4"><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-1 break-words text-sm font-bold text-slate-800">{value === null || value === undefined || value === "" ? "—" : value}</p></div>
                             ))}
                         </div>
                         <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 p-5">
+                            {Number(selectedOrder.remainingQty) > 0 && <Link href={`/dispatch-order?salesOrderId=${encodeURIComponent(selectedOrder.id)}`} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">+ Create Dispatch</Link>}
                             <button onClick={() => startEdit(selectedOrder)} className="rounded-xl border border-emerald-200 px-5 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50">Edit Order</button>
                             <button onClick={() => printOrder(selectedOrder)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Print Order</button>
                             <button onClick={() => setSelectedOrder(null)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Close</button>

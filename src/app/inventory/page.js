@@ -48,7 +48,7 @@ export default function InventoryPage() {
 
         // ✅ Fix 2: Ensure data is always an array
         const purchases = Array.isArray(data.purchases) ? data.purchases : [];
-        const sales = Array.isArray(data.sales) ? data.sales : [];
+        const dispatches = Array.isArray(data.dispatches) ? data.dispatches : [];
 
         const itemMap = new Map();
 
@@ -81,11 +81,9 @@ export default function InventoryPage() {
           item.purchaseValue += qty * price;
         });
 
-        // Process Sales
-        sales.forEach((order) => {
+        // Stock is issued only when goods are actually dispatched.
+        dispatches.forEach((order) => {
           if (!order || !order.itemName) return;
-          if (order.status === "Cancelled") return;
-
           const item = ensureItem(order.itemName, order.qtyUnit);
           const qty = Number(order.qty) || 0;
           const price = Number(order.rate) || 0;
@@ -202,7 +200,7 @@ export default function InventoryPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Sale</p>
             <p className="mt-2 text-2xl font-black text-blue-700">{formatCurrency(totals.saleValue)}</p>
-            <p className="mt-1 text-xs font-semibold text-slate-400">{formatQty(totals.saleQty)} Total Qty</p>
+            <p className="mt-1 text-xs font-semibold text-slate-400">{formatQty(totals.saleQty)} Dispatched Qty</p>
           </div>
           <div className={`rounded-2xl border p-5 shadow-sm ${totals.remainingQty >= 0 ? "border-slate-200 bg-white" : "border-red-200 bg-red-50"}`}>
             <p className={`text-xs font-bold uppercase tracking-wider ${totals.remainingQty >= 0 ? "text-slate-500" : "text-red-700"}`}>Remaining Stock</p>
@@ -249,7 +247,7 @@ export default function InventoryPage() {
                     <th className="px-5 py-4 font-bold text-right bg-violet-50/50">Pur. Qty</th>
                     <th className="px-5 py-4 font-bold text-right bg-violet-50/50">Avg Pur. Rate</th>
                     <th className="px-5 py-4 font-bold text-right bg-violet-50/50">Pur. Value</th>
-                    <th className="px-5 py-4 font-bold text-right bg-blue-50/50">Sale Qty</th>
+                    <th className="px-5 py-4 font-bold text-right bg-blue-50/50">Dispatched Qty</th>
                     <th className="px-5 py-4 font-bold text-right bg-blue-50/50">Avg Sale Rate</th>
                     <th className="px-5 py-4 font-bold text-right bg-blue-50/50">Sale Value</th>
                     <th className="px-5 py-4 font-bold text-right bg-amber-50">Remaining Rate</th>
