@@ -42,6 +42,7 @@ export default function DeliveryOrderPage() {
     if (!form.vehicleNumber.trim()) next.vehicleNumber = "Vehicle Number is required.";
     if (!form.materialCode.trim()) next.materialCode = "Material Code is required.";
     if (!form.quantity || Number(form.quantity) <= 0) next.quantity = "Quantity is required.";
+    if (!form.bagWeight || !Number.isFinite(Number(form.bagWeight)) || Number(form.bagWeight) <= 0) next.bagWeight = "Enter a valid bag weight.";
     //if (!form.totalBags || Number(form.totalBags) <= 0) next.totalBags = "Total Bags is required.";
     return next;
   }
@@ -59,46 +60,51 @@ export default function DeliveryOrderPage() {
     if (!element) return;
 
     setIsDownloading(true);
-
+    let container;
     try {
-      const html2pdf = (await import("html2pdf.js")).default;
-
-      const opt = {
-        margin: 0,
-        filename: `DO_${form.contractNumber || form.date}.pdf`,
-        image: { type: 'jpeg', quality: 1 },
-        html2canvas: { 
-          scale: 2, 
-          useCORS: true,
-          scrollY: 0,
-          windowWidth: 794,
-          windowHeight: 1123,
-          letterRendering: true, 
-        },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: 'avoid-all' }
-      };
-
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import("html2canvas"), import("jspdf")
+      ]);
       const clone = element.cloneNode(true);
-      clone.style.transform = "none"; 
-      clone.style.width = "210mm";
-      clone.style.minHeight = "297mm";
-      
-      const container = document.createElement("div");
-      container.style.position = "absolute";
-      container.style.left = "-9999px";
-      container.style.top = "0";
+      Object.assign(clone.style, {
+        transform: "none", width: "210mm", minHeight: "297mm",
+        height: "auto", margin: "0", boxSizing: "border-box",
+        overflowWrap: "anywhere", flexShrink: "0"
+      });
+      container = document.createElement("div");
+      Object.assign(container.style, {
+        position: "absolute", left: "-10000px", top: "0",
+        width: "210mm", background: "#fff", pointerEvents: "none"
+      });
       container.appendChild(clone);
       document.body.appendChild(container);
-
-      await html2pdf().set(opt).from(clone).save();
-      
-      document.body.removeChild(container);
-
+      if (document.fonts?.ready) await document.fonts.ready;
+      await Promise.all(Array.from(clone.querySelectorAll("img"), async (img) => {
+        await img.decode();
+      }));
+      const canvas = await html2canvas(clone, {
+        scale: 3, useCORS: true, backgroundColor: "#ffffff",
+        windowWidth: 794, windowHeight: 1123, scrollX: 0, scrollY: 0,
+        width: Math.ceil(clone.scrollWidth),
+        height: Math.ceil(clone.scrollHeight)
+      });
+      if (!canvas.width || !canvas.height) throw new Error("Empty PDF canvas");
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const ratio = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
+      const width = canvas.width * ratio;
+      const height = canvas.height * ratio;
+      pdf.addImage(canvas.toDataURL("image/png"), "PNG",
+        (pageWidth - width) / 2, (pageHeight - height) / 2, width, height);
+      // No automatic pagination and no addPage(): exactly one PDF page.
+      if (pdf.getNumberOfPages() !== 1) throw new Error("Unexpected page count");
+      pdf.save(`DO_${form.contractNumber || form.date}.pdf`);
     } catch (err) {
       console.error("PDF generation error:", err);
-      alert("PDF generate karne me error aayi. Kripya Print button use karein.");
+      alert("PDF generate karne me error aayi. Kripya dobara try karein.");
     } finally {
+      container?.remove();
       setIsDownloading(false);
     }
   }
@@ -116,6 +122,12 @@ export default function DeliveryOrderPage() {
   }
 
   function handlePrint() {
+    const next = validate();
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     const printWindow = window.open("", "_blank", "width=900,height=1200");
     if (!printWindow) {
       alert("Please allow pop-ups to print the delivery order.");
@@ -419,12 +431,13 @@ export default function DeliveryOrderPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass} htmlFor="totalBags">Total Bags <span className="text-red-500">*</span></label>
-                  <div className="flex gap-2 items-center">
-                    <span className="text-sm font-bold text-slate-500 whitespace-nowrap">50 kg. each bag</span>
-                    <input id="totalBags" name="totalBags" type="number" min="1" step="any" value={form.totalBags} onChange={updateField} placeholder="e.g. 700" className={inputClass} />
-                    <span className="text-sm font-bold text-slate-500">bag</span>
-                  </div>
+                  <label className={labelClass} htmlFor="bagWeight">Bag Weight (KG) <span className="text-red-500">*</span></label>
+                  <input id="bagWeight" name="bagWeight" type="number" min="0.001" step="any" value={form.bagWeight} onChange={updateField} placeholder="e.g. 25 or 50" className={inputClass} />
+                  {errors.bagWeight && <p className="mt-1 text-xs text-red-600">{errors.bagWeight}</p>}
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="totalBags">Total Bags</label>
+                  <input id="totalBags" name="totalBags" type="number" min="1" step="any" value={form.totalBags} onChange={updateField} placeholder="e.g. 700" className={inputClass} />
                   {errors.totalBags && <p className="mt-1 text-xs text-red-600">{errors.totalBags}</p>}
                 </div>
               </div>
@@ -520,7 +533,7 @@ export default function DeliveryOrderPage() {
 
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px", textTransform: "uppercase", fontSize: "14px" }}>
                         <div><strong>MATERIAL CODE:</strong> {form.materialCode || "____"}</div>
-                        <div>({form.bagWeight || "50"} kg. each bag {form.totalBags || "____"} bag)</div>
+                        <div>({form.bagWeight || "____"} kg. each bag {form.totalBags || "____"} bag)</div>
                       </div>
 
                       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "20px", marginBottom: "30px" }}>
