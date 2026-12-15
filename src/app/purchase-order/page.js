@@ -55,7 +55,7 @@ const defaultManufacturers = [
 const manufacturerDestinations = {
     "DCM Shriram Industries Ltd.": ["Kota", "Jhagadia"],
     "Grassim Industries Limited": ["Rehla", "Renukoot", "Nagda"],
-    "Khaitan Chemicals and Fertilizers Limited": ["Jhansi", "Maluan", "Rajnandgoan", "Nimrani"],
+    "Khaitan Chemicals and Fertilizers Limited": ["Jhansi", "Malwan", "Rajnandgoan", "Nimrani"],
 };
 
 const initialForm = {
