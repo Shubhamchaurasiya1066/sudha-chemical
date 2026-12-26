@@ -34,3 +34,9 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Inventory Monthly Closing initialization
+
+Monthly closing requires the immediately preceding month to exist and be fully locked. To initialize a new system with no prior closing history, set `INVENTORY_INITIAL_CLOSING_MONTH` to the single approved first closing month in `YYYY-MM` format. The application allows that month as the initial close only when no closing records exist for any other month. Generate and review that month, then lock it before generating the next month.
+
+Choose the initial month only after verifying the approved opening balances and the date from which the ERP will maintain inventory. The application does not create or change opening balances, change existing closings, or unlock a month as part of initialization.

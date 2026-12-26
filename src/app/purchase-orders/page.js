@@ -7,450 +7,451 @@ import Link from "next/link";
 const units = ["L", "KG", "MT", "BAG"];
 
 const packagingOptions = [
-  "50kg can", "30kg can", "Tanker", "210kg drum", "25kg bag", "50kg bag",
+    "50kg can", "30kg can", "Tanker", "210kg drum", "25kg bag", "50kg bag",
 ];
 
 const COMPANY_DETAILS = {
-  SCC: {
-    name: "SUDHA CHEMICAL COMPANY",
-    address: "Sukh Swaroop Sadan, Danaoli, Lashkar, Gwalior (M.P.) - 474001",
-    gstin: "23AEMFS7085R1Z0",
-    tan: "BPLS26243A",
-    state: "Madhya Pradesh",
-    stateCode: "23",
-    email: "sales@sudhachemicalcompany.com",
-  },
-  SCP: {
-    name: "SUDHA CORE CHEMICAL PRIVATE LIMITED",
-    address: "Sukh Swaroop Sadan, Dana Oli, Laskar, Gwalior - 474001",
-    gstin: "23ABPCS5251A1ZK",
-    state: "Madhya Pradesh",
-    stateCode: "23",
-  },
-  NAG: {
-    name: "M/S NIRMAL AGENCIES (GWALIOR)",
-    address: "Sukh Swaroop Sadan, Dana Oli, Lashkar, Gwalior",
-    gstin: "23ALNPJ6566G2ZU",
-    tan: "BPLM16885B",
-    state: "Madhya Pradesh",
-    stateCode: "23",
-    email: "nirmalagenciesgwl54@gmail.com",
-  },
-  NAB: {
-    name: "NIRMAL AGENCIES (BILASPUR)",
-    address: "House No. 10, Sirgitti, Phase 2, Govind Nagar, Bilaspur, Chhattisgarh - 495001",
-    gstin: "22ALNPJ6566G1ZX",
-    state: "Chhattisgarh",
-    stateCode: "22",
-  },
+    SCC: {
+        name: "SUDHA CHEMICAL COMPANY",
+        address: "Sukh Swaroop Sadan, Danaoli, Lashkar, Gwalior (M.P.) - 474001",
+        gstin: "23AEMFS7085R1Z0",
+        tan: "BPLS26243A",
+        state: "Madhya Pradesh",
+        stateCode: "23",
+        email: "sales@sudhachemicalcompany.com",
+    },
+    SCP: {
+        name: "SUDHA CORE CHEMICAL PRIVATE LIMITED",
+        address: "Sukh Swaroop Sadan, Dana Oli, Laskar, Gwalior - 474001",
+        gstin: "23ABPCS5251A1ZK",
+        state: "Madhya Pradesh",
+        stateCode: "23",
+    },
+    NAG: {
+        name: "M/S NIRMAL AGENCIES (GWALIOR)",
+        address: "Sukh Swaroop Sadan, Dana Oli, Lashkar, Gwalior",
+        gstin: "23ALNPJ6566G2ZU",
+        tan: "BPLM16885B",
+        state: "Madhya Pradesh",
+        stateCode: "23",
+        email: "nirmalagenciesgwl54@gmail.com",
+    },
+    NAB: {
+        name: "NIRMAL AGENCIES (BILASPUR)",
+        address: "House No. 10, Sirgitti, Phase 2, Govind Nagar, Bilaspur, Chhattisgarh - 495001",
+        gstin: "22ALNPJ6566G1ZX",
+        state: "Chhattisgarh",
+        stateCode: "22",
+    },
 };
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10";
+    "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10";
 
 const labelClass = "mb-1.5 block text-xs font-semibold text-slate-600";
 
 function formatCurrency(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return "₹0.00";
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return "₹0.00";
 
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amount);
+    return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 2,
+    }).format(amount);
 }
 
 function roundMoney(value) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+    return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 function getPrintTotals(order, rate) {
-  const subtotal = roundMoney(
-    Number(order.qty || 0) * Number(order.billingPrice || 0)
-  );
+    const subtotal = roundMoney(
+        Number(order.qty || 0) * Number(order.billingPrice || 0)
+    );
 
-  const gst = Number(rate);
+    const gst = Number(rate);
 
-  const gstAmount =
-    Number.isFinite(gst) && gst >= 0
-      ? roundMoney((subtotal * gst) / 100)
-      : 0;
+    const gstAmount =
+        Number.isFinite(gst) && gst >= 0
+            ? roundMoney((subtotal * gst) / 100)
+            : 0;
 
-  return {
-    subtotal,
-    gstAmount,
-    grandTotal: roundMoney(subtotal + gstAmount),
-  };
+    return {
+        subtotal,
+        gstAmount,
+        grandTotal: roundMoney(subtotal + gstAmount),
+    };
 }
 
 function escapePrintHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  })[char]);
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+    })[char]);
 }
 
 function Detail({ label, value }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 break-words text-sm font-semibold text-slate-900">
-        {value || "—"}
-      </p>
-    </div>
-  );
+    return (
+        <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">{label}</p>
+            <p className="mt-1 break-words text-sm font-semibold text-slate-900">
+                {value || "—"}
+            </p>
+        </div>
+    );
 }
 
 export default function PurchaseOrdersPage() {
-  const [orders, setOrders] = useState([]);
-  const [search, setSearch] = useState("");
-  const [notice, setNotice] = useState("");
-  const [noticeType, setNoticeType] = useState("success");
-  const [isReady, setIsReady] = useState(false);
+    const [orders, setOrders] = useState([]);
+    const [search, setSearch] = useState("");
+    const [notice, setNotice] = useState("");
+    const [noticeType, setNoticeType] = useState("success");
+    const [isReady, setIsReady] = useState(false);
 
-  const [viewOrder, setViewOrder] = useState(null);
-  const [editingOrder, setEditingOrder] = useState(null);
-  const [deleteOrder, setDeleteOrder] = useState(null);
+    const [viewOrder, setViewOrder] = useState(null);
+    const [editingOrder, setEditingOrder] = useState(null);
+    const [deleteOrder, setDeleteOrder] = useState(null);
 
-  const [printOrderData, setPrintOrderData] = useState(null);
-  const [gstRate, setGstRate] = useState("");
-  const [preparedBy, setPreparedBy] = useState("");
-  const [paymentTerms, setPaymentTerms] = useState("");
-  const [validity, setValidity] = useState("");
-  const [isPrinting, setIsPrinting] = useState(false);
+    const [printOrderData, setPrintOrderData] = useState(null);
+    const [gstRate, setGstRate] = useState("");
+    const [preparedBy, setPreparedBy] = useState("");
+    const [paymentTerms, setPaymentTerms] = useState("");
+    const [validity, setValidity] = useState("");
+    const [isPrinting, setIsPrinting] = useState(false);
 
-  // NEW: HSN loading state
-  const [isHsnLoading, setIsHsnLoading] = useState(false);
+    // NEW: HSN loading state
+    const [isHsnLoading, setIsHsnLoading] = useState(false);
 
-  useEffect(() => {
-    fetchOrders();
-  }, []);
+    useEffect(() => {
+        fetchOrders();
+    }, []);
 
-  function showNotice(message, type = "success") {
-    setNotice(message);
-    setNoticeType(type);
-  }
+    function showNotice(message, type = "success") {
+        setNotice(message);
+        setNoticeType(type);
+    }
 
-  async function fetchOrders() {
-    try {
-      setIsReady(false);
+    async function fetchOrders() {
+        try {
+            setIsReady(false);
 
-      const res = await fetch("/api/purchase-orders");
-      const data = await res.json();
+            const res = await fetch("/api/purchase-orders");
+            const data = await res.json();
 
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to load orders.");
-      }
+            if (!res.ok) {
+                throw new Error(data.error || "Failed to load orders.");
+            }
 
-      setOrders(data.orders || []);
+            setOrders(data.orders || []);
 
-      setViewOrder((current) => {
-        if (!current) return null;
+            setViewOrder((current) => {
+                if (!current) return null;
 
-        return (
-          (data.orders || []).find((item) => item.id === current.id) ||
-          current
+                return (
+                    (data.orders || []).find((item) => item.id === current.id) ||
+                    current
+                );
+            });
+        } catch (error) {
+            showNotice(
+                error.message || "Failed to load purchase orders.",
+                "error"
+            );
+        } finally {
+            setIsReady(true);
+        }
+    }
+
+    const filteredOrders = orders.filter((order) => {
+        const text = search.trim().toLowerCase();
+
+        if (!text) return true;
+
+        return [
+            order.purchaseOrderNumber,
+            order.companyName,
+            order.companyCode,
+            order.manufacturerName,
+            order.itemName,
+            order.hsnCode,
+            order.packaging,
+            order.place,
+            order.supplierEmail,
+            order.brokerName,
+            order.exFor,
+        ].some((value) =>
+            String(value || "").toLowerCase().includes(text)
         );
-      });
-    } catch (error) {
-      showNotice(
-        error.message || "Failed to load purchase orders.",
-        "error"
-      );
-    } finally {
-      setIsReady(true);
-    }
-  }
-
-  const filteredOrders = orders.filter((order) => {
-    const text = search.trim().toLowerCase();
-
-    if (!text) return true;
-
-    return [
-      order.purchaseOrderNumber,
-      order.companyName,
-      order.companyCode,
-      order.manufacturerName,
-      order.itemName,
-      order.hsnCode,
-      order.packaging,
-      order.place,
-      order.supplierEmail,
-      order.brokerName,
-      order.exFor,
-    ].some((value) =>
-      String(value || "").toLowerCase().includes(text)
-    );
-  });
-
-  const totalOrders = orders.length;
-
-  const totalBilling = orders.reduce(
-    (sum, order) => sum + (Number(order.billingPrice) || 0),
-    0
-  );
-
-  // ==========================================
-  // EDIT PURCHASE ORDER
-  // ==========================================
-
-  async function saveEdit(event) {
-    event.preventDefault();
-
-    if (!editingOrder) return;
-
-    const form = new FormData(event.currentTarget);
-
-    const qty = Number(form.get("qty"));
-    const actualPrice = Number(form.get("actualPrice"));
-    const discount = Number(form.get("discount"));
-    const billingPrice = Number(form.get("billingPrice"));
-
-    if (!Number.isFinite(qty) || qty <= 0) {
-      return showNotice(
-        "Quantity must be greater than zero.",
-        "error"
-      );
-    }
-
-    if (!Number.isFinite(actualPrice) || actualPrice < 0) {
-      return showNotice("Enter a valid actual price.", "error");
-    }
-
-    if (
-      !Number.isFinite(discount) ||
-      discount < 0 ||
-      (form.get("discountType") === "percent" && discount > 100)
-    ) {
-      return showNotice("Enter a valid discount.", "error");
-    }
-
-    if (!Number.isFinite(billingPrice) || billingPrice < 0) {
-      return showNotice("Enter a valid billing price.", "error");
-    }
-
-    const updatedOrder = {
-      ...editingOrder,
-
-      manufacturerName: String(
-        form.get("manufacturerName") || ""
-      ).trim(),
-
-      itemName: String(
-        form.get("itemName") || ""
-      ).trim(),
-
-      hsnCode: String(
-        form.get("hsnCode") || ""
-      ).trim(),
-
-      packaging: String(
-        form.get("packaging") || ""
-      ).trim(),
-
-      qty,
-      qtyUnit: String(form.get("qtyUnit") || "KG"),
-
-      actualPrice,
-      discount,
-
-      discountType: String(
-        form.get("discountType") || "percent"
-      ),
-
-      billingPrice,
-
-      place: String(form.get("place") || "").trim(),
-
-      supplierEmail: String(
-        form.get("supplierEmail") || ""
-      ).trim(),
-
-      exFor: String(form.get("exFor") || ""),
-
-      brokerName: String(
-        form.get("brokerName") || ""
-      ).trim(),
-
-      brokerContactNumber: String(
-        form.get("brokerContactNumber") || ""
-      ).trim(),
-
-      brokerEmail: String(
-        form.get("brokerEmail") || ""
-      ).trim(),
-    };
-
-    if (
-      !updatedOrder.manufacturerName ||
-      !updatedOrder.itemName ||
-      !updatedOrder.place
-    ) {
-      return showNotice(
-        "Manufacturer, item and place are required.",
-        "error"
-      );
-    }
-
-    if (
-      updatedOrder.brokerContactNumber &&
-      !/^[0-9]{10}$/.test(updatedOrder.brokerContactNumber)
-    ) {
-      return showNotice(
-        "Broker contact must be a 10-digit number.",
-        "error"
-      );
-    }
-
-    if (
-      updatedOrder.brokerEmail &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updatedOrder.brokerEmail)
-    ) {
-      return showNotice("Enter a valid broker email.", "error");
-    }
-
-    try {
-      const res = await fetch("/api/purchase-orders", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(updatedOrder),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to update order.");
-      }
-
-      setEditingOrder(null);
-
-      showNotice(
-        `${updatedOrder.purchaseOrderNumber} updated successfully.`
-      );
-
-      await fetchOrders();
-    } catch (error) {
-      showNotice(
-        error.message || "Server connection error.",
-        "error"
-      );
-    }
-  }
-
-  // ==========================================
-  // DELETE PURCHASE ORDER
-  // ==========================================
-
-  async function confirmDelete() {
-    if (!deleteOrder) return;
-
-    try {
-      const res = await fetch(
-        `/api/purchase-orders?id=${encodeURIComponent(deleteOrder.id)}`,
-        { method: "DELETE" }
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to delete order.");
-      }
-
-      showNotice(
-        `${deleteOrder.purchaseOrderNumber || "Purchase order"} deleted successfully.`
-      );
-
-      setDeleteOrder(null);
-      setViewOrder(null);
-
-      await fetchOrders();
-    } catch (error) {
-      showNotice(
-        error.message || "Server connection error.",
-        "error"
-      );
-    }
-  }
-
-  // ==========================================
-  // OPEN PRINT DETAILS + HSN AUTO FETCH
-  // ==========================================
-
-  async function printOrder(order) {
-    // Existing saved HSN gets priority.
-    setPrintOrderData({
-      ...order,
-      hsnCode: order.hsnCode || "",
     });
 
-    setGstRate(
-      order.gstRate !== null && order.gstRate !== undefined
-        ? String(order.gstRate)
-        : ""
+    const totalOrders = orders.length;
+
+    const totalBilling = orders.reduce(
+        (sum, order) => sum + (Number(order.billingPrice) || 0),
+        0
     );
 
-    setPreparedBy(order.preparedBy || "");
-    setPaymentTerms(order.paymentTerms || "");
-    setValidity(order.validity || "");
+    // ==========================================
+    // EDIT PURCHASE ORDER
+    // ==========================================
 
-    setNotice("");
+    async function saveEdit(event) {
+        event.preventDefault();
 
-    // HSN already exists: no need to fetch.
-    if (order.hsnCode || !order.itemName) {
-      setIsHsnLoading(false);
-      return;
-    }
+        if (!editingOrder) return;
 
-    try {
-      setIsHsnLoading(true);
+        const form = new FormData(event.currentTarget);
 
-      const res = await fetch(
-        `/api/purchase-orders?hsnForItem=${encodeURIComponent(order.itemName)}`
-      );
+        const qty = Number(form.get("qty"));
+        const actualPrice = Number(form.get("actualPrice"));
+        const discount = Number(form.get("discount"));
+        const billingPrice = Number(form.get("billingPrice"));
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "HSN fetch failed.");
-      }
-
-      // Update only the currently opened Purchase Order.
-      setPrintOrderData((current) => {
-        if (!current || current.id !== order.id) {
-          return current;
+        if (!Number.isFinite(qty) || qty <= 0) {
+            return showNotice(
+                "Quantity must be greater than zero.",
+                "error"
+            );
         }
 
-        return {
-          ...current,
-          hsnCode: data.hsnCode || "",
+        if (!Number.isFinite(actualPrice) || actualPrice < 0) {
+            return showNotice("Enter a valid actual price.", "error");
+        }
+
+        if (
+            !Number.isFinite(discount) ||
+            discount < 0 ||
+            (form.get("discountType") === "percent" && discount > 100)
+        ) {
+            return showNotice("Enter a valid discount.", "error");
+        }
+
+        if (!Number.isFinite(billingPrice) || billingPrice < 0) {
+            return showNotice("Enter a valid billing price.", "error");
+        }
+
+        const updatedOrder = {
+            ...editingOrder,
+
+            manufacturerName: String(
+                form.get("manufacturerName") || ""
+            ).trim(),
+
+            itemName: String(
+                form.get("itemName") || ""
+            ).trim(),
+
+            hsnCode: String(
+                form.get("hsnCode") || ""
+            ).trim(),
+
+            packaging: String(
+                form.get("packaging") || ""
+            ).trim(),
+
+            qty,
+            qtyUnit: String(form.get("qtyUnit") || "KG"),
+
+            actualPrice,
+            discount,
+
+            discountType: String(
+                form.get("discountType") || "percent"
+            ),
+
+            billingPrice,
+
+            place: String(form.get("place") || "").trim(),
+
+            supplierEmail: String(
+                form.get("supplierEmail") || ""
+            ).trim(),
+
+            exFor: String(form.get("exFor") || ""),
+
+            brokerName: String(
+                form.get("brokerName") || ""
+            ).trim(),
+
+            brokerContactNumber: String(
+                form.get("brokerContactNumber") || ""
+            ).trim(),
+
+            brokerEmail: String(
+                form.get("brokerEmail") || ""
+            ).trim(),
         };
-      });
 
-    } catch (error) {
-      console.error("HSN Fetch Error:", error);
+        if (
+            !updatedOrder.manufacturerName ||
+            !updatedOrder.itemName ||
+            !updatedOrder.place
+        ) {
+            return showNotice(
+                "Manufacturer, item and place are required.",
+                "error"
+            );
+        }
 
-      showNotice(
-        error.message || "Unable to fetch HSN Code.",
-        "error"
-      );
+        if (
+            updatedOrder.brokerContactNumber &&
+            !/^[0-9]{10}$/.test(updatedOrder.brokerContactNumber)
+        ) {
+            return showNotice(
+                "Broker contact must be a 10-digit number.",
+                "error"
+            );
+        }
 
-    } finally {
-      setIsHsnLoading(false);
+        if (
+            updatedOrder.brokerEmail &&
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updatedOrder.brokerEmail)
+        ) {
+            return showNotice("Enter a valid broker email.", "error");
+        }
+
+        try {
+            const res = await fetch("/api/purchase-orders", {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(updatedOrder),
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.error || "Failed to update order.");
+            }
+
+            setEditingOrder(null);
+
+            showNotice(
+                `${updatedOrder.purchaseOrderNumber} updated successfully.`
+            );
+
+            await fetchOrders();
+        } catch (error) {
+            showNotice(
+                error.message || "Server connection error.",
+                "error"
+            );
+        }
     }
-  }
 
-  // ==========================================
-  // GENERATE & PRINT
-  // ==========================================
+    // ==========================================
+    // DELETE PURCHASE ORDER
+    // ==========================================
 
-  
+    async function confirmDelete() {
+        if (!deleteOrder) return;
+
+        try {
+            const res = await fetch(
+                `/api/purchase-orders?id=${encodeURIComponent(deleteOrder.id)}`,
+                { method: "DELETE" }
+            );
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.error || "Failed to delete order.");
+            }
+
+            showNotice(
+                `${deleteOrder.purchaseOrderNumber || "Purchase order"} deleted successfully.`
+            );
+
+            setDeleteOrder(null);
+            setViewOrder(null);
+
+            await fetchOrders();
+        } catch (error) {
+            showNotice(
+                error.message || "Server connection error.",
+                "error"
+            );
+        }
+    }
+
+    // ==========================================
+    // OPEN PRINT DETAILS + HSN AUTO FETCH
+    // ==========================================
+
+    async function printOrder(order) {
+        // Existing saved HSN gets priority.
+        setPrintOrderData({
+            ...order,
+            hsnCode: order.hsnCode || "",
+        });
+
+        setGstRate(
+            order.gstRate !== null && order.gstRate !== undefined
+                ? String(order.gstRate)
+                : ""
+        );
+
+        setPreparedBy(order.preparedBy || "");
+        setPaymentTerms(order.paymentTerms || "");
+        setValidity(order.validity || "");
+
+        setNotice("");
+
+        // HSN already exists: no need to fetch.
+        if (order.hsnCode || !order.itemName) {
+            setIsHsnLoading(false);
+            return;
+        }
+
+        try {
+            setIsHsnLoading(true);
+
+            const res = await fetch(
+                `/api/purchase-orders?hsnForItem=${encodeURIComponent(order.itemName)}`
+            );
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.error || "HSN fetch failed.");
+            }
+
+            // Update only the currently opened Purchase Order.
+            setPrintOrderData((current) => {
+                if (!current || current.id !== order.id) {
+                    return current;
+                }
+
+                return {
+                    ...current,
+                    hsnCode: data.hsnCode || "",
+                };
+            });
+
+        } catch (error) {
+            console.error("HSN Fetch Error:", error);
+
+            showNotice(
+                error.message || "Unable to fetch HSN Code.",
+                "error"
+            );
+
+        } finally {
+            setIsHsnLoading(false);
+        }
+    }
+
+    // ==========================================
+    // GENERATE & PRINT
+    // ==========================================
+
+
+    
 async function generateAndPrint() {
   if (!printOrderData || isPrinting || isHsnLoading) return;
 
@@ -497,7 +498,6 @@ async function generateAndPrint() {
     const data = await response.json();
 
     if (!response.ok) {
-      printWindow.close();
       throw new Error(data.error || "Failed to save print details.");
     }
 
@@ -534,8 +534,8 @@ async function generateAndPrint() {
       .map(
         ([label, value]) => `
           <tr>
-            <td>${escapePrintHtml(label)}</td>
-            <td>${escapePrintHtml(value)}</td>
+            <td class="product-label">${escapePrintHtml(label)}</td>
+            <td class="product-value">${escapePrintHtml(value)}</td>
           </tr>
         `
       )
@@ -550,12 +550,12 @@ async function generateAndPrint() {
 
       ${
         company.tan
-          ? `<p>TAN: ${escapePrintHtml(company.tan)} &nbsp; | &nbsp;`
-            + `State: ${escapePrintHtml(company.state || "")}, `
-            + `Code ${escapePrintHtml(company.stateCode || "")}</p>`
+          ? `<p>TAN: ${escapePrintHtml(company.tan)} &nbsp; | &nbsp;
+             State: ${escapePrintHtml(company.state || "")},
+             Code ${escapePrintHtml(company.stateCode || "")}</p>`
           : company.state
-            ? `<p>State: ${escapePrintHtml(company.state)}, `
-              + `Code ${escapePrintHtml(company.stateCode || "")}</p>`
+            ? `<p>State: ${escapePrintHtml(company.state)},
+               Code ${escapePrintHtml(company.stateCode || "")}</p>`
             : ""
       }
 
@@ -571,506 +571,576 @@ async function generateAndPrint() {
       <html>
       <head>
         <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+
         <title>${escapePrintHtml(savedOrder.purchaseOrderNumber)}</title>
 
         <style>
-* {
-  box-sizing: border-box;
-  -webkit-print-color-adjust: exact !important;
-  print-color-adjust: exact !important;
-}
+          * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
 
-@page {
-  size: A4 portrait;
-  margin: 7mm;
-}
+          @page {
+            size: A4 portrait;
+            margin: 5mm;
+          }
 
-html,
-body {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  background: #ffffff;
-  color: #000000;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 9px;
-}
+          html,
+          body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 200mm;
+            background: #fff;
+            color: #172b32;
+            font-family: Arial, Helvetica, sans-serif;
+          }
 
-.page {
-  width: 100%;
-  max-width: none;
-  margin: 0 auto;
-  padding: 0;
-}
+          .print-shell {
+            width: 200mm;
+            margin: 0;
+            padding: 0;
+            overflow: visible;
+          }
 
-/* COMPANY HEADER */
+          .page {
+            width: 200mm;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            transform-origin: top left;
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
 
-.company-header {
-  text-align: center;
-  padding: 0 0 5px;
-  border-bottom: 1.5px solid #000000 !important;
-}
+          /* COMPANY HEADER */
 
-.company-header h1 {
-  margin: 0 0 3px;
-  color: #000000;
-  font-size: 17px;
-  font-weight: 700;
-}
+          .company-header {
+            text-align: center;
+            padding: 10px 12px 8px;
+            color: #fff;
+            background: #123f43;
+            border: 1px solid #000;
+          }
 
-.company-header p {
-  margin: 2px 0;
-  color: #000000;
-  font-size: 8px;
-  line-height: 1.2;
-}
+          .company-header h1 {
+            margin: 0 0 5px;
+            color: #fff;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+          }
 
-/* DOCUMENT TITLE */
+          .company-header p {
+            margin: 3px 0;
+            color: #edf5f3;
+            font-size: 11px;
+            line-height: 1.3;
+          }
 
-.document-title {
-  text-align: center;
-  color: #000000;
-  font-size: 17px;
-  font-weight: 700;
-  margin: 7px 0 10px;
-}
+          .header-accent {
+            height: 4px;
+            background: #c6a66b;
+          }
 
-/* PO META */
+          /* DOCUMENT TITLE */
 
-.po-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding-bottom: 6px;
-  margin-bottom: 7px;
-  border-bottom: 1px solid #000000 !important;
-}
+          .document-title {
+            margin: 10px 0 9px;
+            text-align: center;
+            color: #123f43;
+            font-size: 23px;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+          }
 
-.meta-label {
-  display: block;
-  margin-bottom: 2px;
-  color: #000000;
-  font-size: 8px;
-}
+          .title-line {
+            width: 65px;
+            height: 3px;
+            margin: -5px auto 9px;
+            background: #c6a66b;
+          }
 
-.meta-value {
-  color: #000000;
-  font-size: 10px;
-  font-weight: 700;
-}
+          /* ORDER META */
 
-.text-right {
-  text-align: right;
-}
+          .po-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            background: #f1f6f5;
+            border: 1px solid #000;
+          }
 
-/* SECTIONS */
+          .meta-label {
+            display: block;
+            margin-bottom: 3px;
+            color: #547174;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+          }
 
-.section {
-  margin-top: 8px;
-}
+          .meta-value {
+            color: #123f43;
+            font-size: 15px;
+            font-weight: 800;
+          }
 
-.section-heading {
-  margin: 0 0 4px;
-  color: #000000;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
+          .text-right {
+            text-align: right;
+          }
 
-/* SUPPLIER */
+          /* SECTION */
 
-.supplier-box {
-  padding: 0 5px 6px;
-  border-bottom: 1px solid #000000 !important;
-}
+          .section {
+            margin-top: 8px;
+          }
 
-.supplier-name {
-  margin: 0 0 3px;
-  color: #000000;
-  font-size: 13px;
-  font-weight: 700;
-}
+          .section-heading {
+            margin: 0 0 5px;
+            padding-bottom: 4px;
+            color: #123f43;
+            border-bottom: 1.5px solid #000;
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+          }
 
-.supplier-email {
-  margin: 0;
-  color: #000000;
-  font-size: 8px;
-}
+          /* SUPPLIER */
 
-/* ALL TABLES */
+          .supplier-box {
+            padding: 6px 10px;
+            border: 1px solid #000;
+            background: #fff;
+          }
 
-table {
-  width: 100%;
-  border-collapse: collapse;
-  border: 1px solid #000000 !important;
-}
+          .supplier-name {
+            margin: 0 0 4px;
+            color: #172b32;
+            font-size: 17px;
+            font-weight: 800;
+          }
 
-.product-table th,
-.product-table td,
-.price-table td {
-  border: 1px solid #000000 !important;
-  color: #000000;
-}
+          .supplier-email {
+            margin: 0;
+            color: #26383d;
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.3;
+            overflow-wrap: anywhere;
+          }
 
-.product-table th {
-  padding: 5px 7px;
-  background: #ffffff !important;
-  font-size: 8px;
-  text-align: left;
-  font-weight: 700;
-}
+          /* PRODUCT DETAILS */
 
-.product-table th:last-child,
-.product-table td:last-child {
-  text-align: right;
-}
+          table {
+            width: 100%;
+            border-collapse: collapse;
+          }
 
-.product-table td {
-  padding: 5px 7px;
-  font-size: 9px;
-}
+          .product-table {
+            border: 1px solid #000;
+          }
 
-/* PRICE BREAKUP */
+          .product-table th {
+            padding: 6px 10px;
+            color: #fff;
+            background: #194b4d;
+            border: 1px solid #000;
+            font-size: 12px;
+            text-align: left;
+            font-weight: 800;
+          }
 
-.price-table {
-  margin-top: 2px;
-}
+          .product-table th:last-child,
+          .product-table td:last-child {
+            text-align: right;
+          }
 
-.price-table td {
-  padding: 4px 6px;
-  font-size: 9px;
-}
+          .product-table td {
+            padding: 5px 10px;
+            color: #172b32;
+            border: 1px solid #000;
+            font-size: 13px;
+            line-height: 1.2;
+            overflow-wrap: anywhere;
+          }
 
-.price-table td:last-child {
-  text-align: right;
-  font-weight: 600;
-}
+          .product-label {
+            width: 42%;
+            font-weight: 800;
+          }
 
-.price-table .subtotal td {
-  padding: 5px 6px;
-  font-weight: 700;
-  color: #000000;
-}
+          .product-value {
+            font-weight: 600;
+          }
 
-/* VALIDITY AND PAYMENT TERMS */
+          /* PRICE BREAKUP */
 
-.terms-section {
-  margin-top: 7px;
-  margin-bottom: 7px;
-  border: 1px solid #000000 !important;
-  border-radius: 0;
-  overflow: visible;
-}
+          .price-table {
+            border: 1px solid #000;
+          }
 
-.terms-row {
-  display: flex;
-  border-bottom: 1px solid #000000 !important;
-  min-height: 23px;
-}
+          .price-table td {
+            padding: 5px 10px;
+            border: 1px solid #000;
+            color: #26383d;
+            font-size: 13px;
+            line-height: 1.2;
+          }
 
-.terms-row:last-child {
-  border-bottom: none !important;
-}
+          .price-table td:first-child {
+            font-weight: 600;
+          }
 
-.terms-label {
-  width: 150px;
-  flex-shrink: 0;
-  padding: 5px 7px;
-  background: #ffffff !important;
-  color: #000000;
-  border-right: 1px solid #000000 !important;
-  font-size: 8px;
-  font-weight: 700;
-}
+          .price-table td:last-child {
+            text-align: right;
+            font-weight: 800;
+          }
 
-.terms-value {
-  flex: 1;
-  padding: 5px 7px;
-  color: #000000;
-  font-size: 9px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+          .price-table .subtotal td {
+            color: #123f43;
+            background: #edf4f2;
+            font-weight: 800;
+          }
 
-/* GRAND TOTAL */
+          /* TERMS */
 
-.grand-total {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 7px;
-  padding: 9px 10px;
-  background: #ffffff !important;
-  border: 1.5px solid #000000 !important;
-  color: #000000;
-}
+          .terms-section {
+            margin-top: 7px;
+            border: 1px solid #000;
+          }
 
-.grand-label {
-  font-size: 11px;
-  font-weight: 700;
-}
+          .terms-row {
+            display: flex;
+            border-bottom: 1px solid #000;
+          }
 
-.grand-note {
-  margin-top: 3px;
-  color: #000000;
-  font-size: 8px;
-}
+          .terms-row:last-child {
+            border-bottom: none;
+          }
 
-.grand-amount {
-  color: #000000;
-  text-align: right;
-  font-size: 19px;
-  font-weight: 700;
-  white-space: nowrap;
-}
+          .terms-label {
+            width: 155px;
+            flex-shrink: 0;
+            padding: 6px 9px;
+            color: #123f43;
+            background: #edf4f2;
+            border-right: 1px solid #000;
+            font-size: 13px;
+            font-weight: 800;
+          }
 
-/* SIGNATURE */
+          .terms-value {
+            flex: 1;
+            padding: 6px 9px;
+            color: #26383d;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+          }
 
-.signatures {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 20px;
-  padding-top: 7px;
-  border-top: 1px solid #000000 !important;
-  color: #000000;
-  font-size: 10px;
-  font-weight: 700;
-}
+          /* GRAND TOTAL */
 
-.signature-right {
-  text-align: right;
-}
+          .grand-total {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 8px;
+            padding: 10px 14px;
+            color: #fff;
+            background: #123f43;
+            border: 1.5px solid #000;
+          }
 
-/* PRINT SETTINGS */
+          .grand-label {
+            color: #fff;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.7px;
+          }
 
-@media print {
-  html,
-  body {
-    width: 100%;
-    height: auto;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
+          .grand-note {
+            margin-top: 3px;
+            color: #e1ece9;
+            font-size: 10px;
+          }
 
-  .page {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 0;
-  }
+          .grand-amount {
+            color: #fff;
+            text-align: right;
+            font-size: 24px;
+            font-weight: 800;
+            white-space: nowrap;
+          }
 
-  table,
-  tr,
-  td,
-  th,
-  .terms-section,
-  .terms-row,
-  .grand-total,
-  .signatures {
-    border-color: #000000 !important;
-  }
+          /* SIGNATURE */
 
-  .company-header,
-  .po-meta,
-  .supplier-box {
-    border-color: #000000 !important;
-  }
+          .signatures {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-top: 18px;
+            padding-top: 8px;
+            border-top: 1px solid #000;
+            color: #172b32;
+            font-size: 12px;
+            font-weight: 800;
+          }
 
-  .product-table th,
-  .terms-label,
-  .grand-total {
-    background: #ffffff !important;
-  }
+          .prepared-name {
+            display: inline-block;
+            margin-top: 4px;
+            font-size: 11px;
+            font-weight: 500;
+          }
 
-  .section,
-  .terms-section,
-  .grand-total,
-  .signatures {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-}
-</style>
+          .signature-right {
+            text-align: right;
+          }
+
+          /* PRINT PAGE CONTROL */
+
+          @media print {
+            html,
+            body {
+              width: 200mm !important;
+              margin: 0 !important;
+              padding: 0 !important;
+            }
+
+            .print-shell {
+              width: 200mm !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              overflow: visible !important;
+            }
+
+            .page {
+              width: 200mm !important;
+              max-width: none !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              break-inside: avoid !important;
+              page-break-inside: avoid !important;
+            }
+          }
+        </style>
       </head>
 
       <body>
-        <main class="page">
+        <div class="print-shell" id="printShell">
+          <main class="page" id="printPage">
 
-          <header class="company-header">
-            <h1>${escapePrintHtml(company.name)}</h1>
-
-            <p>${escapePrintHtml(company.address || "")}</p>
-
-            ${companyExtra}
-          </header>
-
-          <h2 class="document-title">PURCHASE ORDER</h2>
-
-          <div class="po-meta">
-            <div>
-              <span class="meta-label">PO NUMBER</span>
-              <span class="meta-value">
-                ${escapePrintHtml(savedOrder.purchaseOrderNumber)}
-              </span>
-            </div>
-
-            <div class="text-right">
-              <span class="meta-label">ORDER DATE</span>
-              <span class="meta-value">
-                ${escapePrintHtml(savedOrder.orderDate || "—")}
-              </span>
-            </div>
-          </div>
-
-          <section class="section">
-            <h3 class="section-heading">MANUFACTURER / TRADER</h3>
-
-            <div class="supplier-box">
-              <p class="supplier-name">
-                ${escapePrintHtml(savedOrder.manufacturerName || "—")}
-              </p>
-
-              <p class="supplier-email">
-                Supplier Email:
-                ${escapePrintHtml(savedOrder.supplierEmail || "Not provided")}
-              </p>
-            </div>
-          </section>
-
-          <section class="section">
-            <h3 class="section-heading">PRODUCT DETAILS</h3>
-
-            <table class="product-table">
-              <thead>
-                <tr>
-                  <th>Description</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                ${productTableRows}
-              </tbody>
-            </table>
-          </section>
-
-          <section class="section">
-            <h3 class="section-heading">PRICE BREAKUP</h3>
-
-            <table class="price-table">
-              <tbody>
-                <tr>
-                  <td>Actual Price / ${escapePrintHtml(priceUnit)}</td>
-                  <td>${formatCurrency(savedOrder.actualPrice)}</td>
-                </tr>
-
-                <tr>
-                  <td>Discount</td>
-                  <td>
-                    ${escapePrintHtml(savedOrder.discount ?? 0)}
-                    ${savedOrder.discountType === "percent" ? "%" : " (Fixed)"}
-                  </td>
-                </tr>
-
-                <tr>
-                  <td>Billing Price / ${escapePrintHtml(priceUnit)}</td>
-                  <td>${formatCurrency(savedOrder.billingPrice)}</td>
-                </tr>
-
-                <tr>
-                  <td>Quantity</td>
-                  <td><strong>${escapePrintHtml(quantity)}</strong></td>
-                </tr>
-
-                <tr class="subtotal">
-                  <td>Subtotal</td>
-                  <td>${formatCurrency(subtotal)}</td>
-                </tr>
-
-                <tr>
-                  <td>GST Rate</td>
-                  <td>${escapePrintHtml(savedOrder.gstRate)}%</td>
-                </tr>
-
-                <tr>
-                  <td>GST Amount</td>
-                  <td>${formatCurrency(gstAmount)}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <!-- VALIDITY AND PAYMENT TERMS -->
-
-            <div class="terms-section">
-
-              <div class="terms-row">
-                <div class="terms-label">
-                  VALIDITY
-                </div>
-
-                <div class="terms-value">
-                  ${escapePrintHtml(savedOrder.validity || "N/A")}
-                </div>
+            <header>
+              <div class="company-header">
+                <h1>${escapePrintHtml(company.name)}</h1>
+                <p>${escapePrintHtml(company.address || "")}</p>
+                ${companyExtra}
               </div>
+              <div class="header-accent"></div>
+            </header>
 
-              <div class="terms-row">
-                <div class="terms-label">
-                  PAYMENT TERMS
-                </div>
+            <h2 class="document-title">PURCHASE ORDER</h2>
+            <div class="title-line"></div>
 
-                <div class="terms-value">
-                  ${escapePrintHtml(savedOrder.paymentTerms || "N/A")}
-                </div>
-              </div>
-
-            </div>
-
-            <!-- GRAND TOTAL -->
-
-            <div class="grand-total">
+            <div class="po-meta">
               <div>
-                <div class="grand-label">GRAND TOTAL</div>
+                <span class="meta-label">PURCHASE ORDER NUMBER</span>
+                <span class="meta-value">
+                  ${escapePrintHtml(savedOrder.purchaseOrderNumber)}
+                </span>
+              </div>
 
-                <div class="grand-note">
-                  Amount inclusive of GST
+              <div class="text-right">
+                <span class="meta-label">ORDER DATE</span>
+                <span class="meta-value">
+                  ${escapePrintHtml(savedOrder.orderDate || "—")}
+                </span>
+              </div>
+            </div>
+
+            <section class="section">
+
+              <div class="supplier-box">
+                <p class="supplier-name">
+                  ${escapePrintHtml(savedOrder.manufacturerName || "—")}
+                </p>
+
+                <p class="supplier-email">
+                  Supplier Email:
+                  ${escapePrintHtml(savedOrder.supplierEmail || "Not provided")}
+                </p>
+              </div>
+            </section>
+
+            <section class="section">
+              <h3 class="section-heading">PRODUCT DETAILS</h3>
+
+              <table class="product-table">
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  ${productTableRows}
+                </tbody>
+              </table>
+            </section>
+
+            <section class="section">
+              <h3 class="section-heading">PRICE BREAKUP</h3>
+
+              <table class="price-table">
+                <tbody>
+                  <tr>
+                    <td>Actual Price / ${escapePrintHtml(priceUnit)}</td>
+                    <td>${formatCurrency(savedOrder.actualPrice)}</td>
+                  </tr>
+
+                  <tr>
+                    <td>Discount</td>
+                    <td>
+                      ${escapePrintHtml(savedOrder.discount ?? 0)}
+                      ${savedOrder.discountType === "percent" ? "%" : " (Fixed)"}
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td>Billing Price / ${escapePrintHtml(priceUnit)}</td>
+                    <td>${formatCurrency(savedOrder.billingPrice)}</td>
+                  </tr>
+
+                  <tr>
+                    <td>Quantity</td>
+                    <td>${escapePrintHtml(quantity)}</td>
+                  </tr>
+
+                  <tr class="subtotal">
+                    <td>Subtotal</td>
+                    <td>${formatCurrency(subtotal)}</td>
+                  </tr>
+
+                  <tr>
+                    <td>GST Rate</td>
+                    <td>${escapePrintHtml(savedOrder.gstRate)}%</td>
+                  </tr>
+
+                  <tr>
+                    <td>GST Amount</td>
+                    <td>${formatCurrency(gstAmount)}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="terms-section">
+                <div class="terms-row">
+                  <div class="terms-label">VALIDITY</div>
+                  <div class="terms-value">
+                    ${escapePrintHtml(savedOrder.validity || "N/A")}
+                  </div>
+                </div>
+
+                <div class="terms-row">
+                  <div class="terms-label">PAYMENT TERMS</div>
+                  <div class="terms-value">
+                    ${escapePrintHtml(savedOrder.paymentTerms || "N/A")}
+                  </div>
                 </div>
               </div>
 
-              <div class="grand-amount">
-                ${formatCurrency(grandTotal)}
+              <div class="grand-total">
+                <div>
+                  <div class="grand-label">GRAND TOTAL</div>
+                  <div class="grand-note">
+                    Amount inclusive of GST
+                  </div>
+                </div>
+
+                <div class="grand-amount">
+                  ${formatCurrency(grandTotal)}
+                </div>
               </div>
-            </div>
+            </section>
 
-          </section>
+            <footer class="signatures">
+              <div>
+                Prepared By
+                <br />
+                <span class="prepared-name">
+                  ${escapePrintHtml(savedOrder.preparedBy || "")}
+                </span>
+              </div>
 
-          <footer class="signatures">
-            <div>
-              Prepared By
-              <br />
+              <div class="signature-right">
+                Authorized Signature
+              </div>
+            </footer>
 
-              <span style="font-weight:400">
-                ${escapePrintHtml(savedOrder.preparedBy || "")}
-              </span>
-            </div>
-
-            <div class="signature-right">
-              Authorized Signature
-            </div>
-          </footer>
-
-        </main>
+          </main>
+        </div>
 
         <script>
-          window.onload = function () {
-            setTimeout(function () {
+          window.onload = async function () {
+            const page = document.getElementById("printPage");
+            const shell = document.getElementById("printShell");
+
+            try {
+              if (document.fonts && document.fonts.ready) {
+                await document.fonts.ready;
+              }
+
+              // Wait for browser layout
+              await new Promise(resolve => setTimeout(resolve, 400));
+
+              if (page && shell) {
+                // Reset scaling before measuring
+                page.style.transform = "none";
+                shell.style.height = "auto";
+
+                // A4: 210mm x 297mm
+                // 5mm margins on all sides
+                // Use 280mm height for safety against browser rounding
+                const availableHeight = (280 * 96) / 25.4;
+
+                // Measure complete content
+                const contentHeight = Math.max(
+                  page.scrollHeight,
+                  page.getBoundingClientRect().height
+                );
+
+                if (contentHeight > availableHeight) {
+                  const scale = (availableHeight / contentHeight) * 0.995;
+
+                  page.style.transformOrigin = "top left";
+                  page.style.transform = "scaleY(" + scale + ")";
+
+                  shell.style.height =
+                    (contentHeight * scale + 2) + "px";
+                } else {
+                  page.style.transform = "none";
+                  shell.style.height = contentHeight + "px";
+                }
+              }
+
+              // Wait for final layout before printing
+              await new Promise(resolve => setTimeout(resolve, 300));
+
+              window.focus();
               window.print();
-            }, 300);
+
+            } catch (error) {
+              console.error("Print layout error:", error);
+              window.print();
+            }
           };
         </script>
       </body>
@@ -1112,1262 +1182,1261 @@ table {
 }
 
 
-  return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
 
-      {/* HEADER */}
-      <header className="bg-slate-950 text-white">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-5 px-5 py-6 sm:flex-row sm:items-center sm:justify-between lg:px-8">
+    return (
+        <main className="min-h-screen bg-slate-100 text-slate-900">
 
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-600 text-xl font-black shadow-lg">
-              S
-            </div>
+            {/* HEADER */}
+            <header className="bg-slate-950 text-white">
+                <div className="mx-auto flex max-w-[1600px] flex-col gap-5 px-5 py-6 sm:flex-row sm:items-center sm:justify-between lg:px-8">
 
-            <div>
-              <p className="text-lg font-bold tracking-wide">
-                SUDHA CHEMICALS
-              </p>
+                    <div className="flex items-center gap-3">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-600 text-xl font-black shadow-lg">
+                            S
+                        </div>
 
-              <p className="text-xs text-slate-400">
-                Purchase & Supplier Management
-              </p>
-            </div>
-          </div>
+                        <div>
+                            <p className="text-lg font-bold tracking-wide">
+                                SUDHA CHEMICALS
+                            </p>
 
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/inventory"
-              className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold hover:bg-slate-900"
-            >
-              Inventory Dashboard →
-            </Link>
+                            <p className="text-xs text-slate-400">
+                                Purchase & Supplier Management
+                            </p>
+                        </div>
+                    </div>
 
-            <Link
-              href="/purchase-order"
-              className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-bold text-white hover:bg-violet-500"
-            >
-              + New Purchase Order
-            </Link>
+                    <div className="flex flex-wrap gap-3">
+                        <Link
+                            href="/inventory"
+                            className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold hover:bg-slate-900"
+                        >
+                            Inventory Dashboard →
+                        </Link>
 
-            <Link
-              href="/sales-orders"
-              className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold hover:bg-slate-900"
-            >
-              View Sales Orders →
-            </Link>
-          </div>
-        </div>
-      </header>
+                        <Link
+                            href="/purchase-order"
+                            className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-bold text-white hover:bg-violet-500"
+                        >
+                            + New Purchase Order
+                        </Link>
 
-      <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
+                        <Link
+                            href="/sales-orders"
+                            className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold hover:bg-slate-900"
+                        >
+                            View Sales Orders →
+                        </Link>
+                    </div>
+                </div>
+            </header>
 
-        {/* PAGE TITLE */}
-        <div className="mb-8">
-          <p className="mb-2 text-sm font-bold uppercase tracking-[0.2em] text-violet-700">
-            Procurement Management
-          </p>
+            <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
 
-          <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
-            Purchase Orders
-          </h1>
+                {/* PAGE TITLE */}
+                <div className="mb-8">
+                    <p className="mb-2 text-sm font-bold uppercase tracking-[0.2em] text-violet-700">
+                        Procurement Management
+                    </p>
 
-          <p className="mt-3 text-sm text-slate-500 sm:text-base">
-            Manage supplier purchases and print purchase order details.
-          </p>
-        </div>
+                    <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+                        Purchase Orders
+                    </h1>
 
-        {/* NOTICE */}
-        {notice && (
-          <div
-            role="status"
-            className={`mb-6 flex justify-between gap-3 rounded-2xl border bg-white p-4 shadow-sm ${
-              noticeType === "error"
-                ? "border-red-200"
-                : "border-emerald-200"
-            }`}
-          >
-            <p
-              className={`text-sm font-semibold ${
-                noticeType === "error"
-                  ? "text-red-700"
-                  : "text-emerald-700"
-              }`}
-            >
-              {notice}
-            </p>
+                    <p className="mt-3 text-sm text-slate-500 sm:text-base">
+                        Manage supplier purchases and print purchase order details.
+                    </p>
+                </div>
 
-            <button
-              type="button"
-              onClick={() => setNotice("")}
-              className="text-lg text-slate-400"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* SUMMARY CARDS */}
-        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">
-              Total Purchase Orders
-            </p>
-
-            <p className="mt-3 text-3xl font-black text-slate-950">
-              {totalOrders}
-            </p>
-
-            <p className="mt-2 text-xs text-slate-400">
-              All saved purchase orders
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">
-              Total Billing Price
-            </p>
-
-            <p className="mt-3 break-words text-2xl font-black text-violet-700">
-              {formatCurrency(totalBilling)}
-            </p>
-
-            <p className="mt-2 text-xs text-slate-400">
-              Sum of saved billing prices
-            </p>
-          </div>
-
-        </div>
-
-        {/* PURCHASE ORDERS TABLE */}
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/50">
-
-          <div className="border-b border-slate-100 p-5 sm:p-6">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-
-              <div>
-                <h2 className="text-lg font-bold text-slate-950">
-                  All Purchase Orders
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  {filteredOrders.length} of {orders.length} orders shown
-                </p>
-              </div>
-
-              <div className="xl:w-[300px]">
-                <label
-                  className={labelClass}
-                  htmlFor="search-orders"
-                >
-                  Search Orders
-                </label>
-
-                <input
-                  id="search-orders"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search PO, supplier, item, HSN..."
-                  className={inputClass}
-                />
-              </div>
-
-            </div>
-          </div>
-
-          {!isReady ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              Loading purchase orders...
-            </div>
-          ) : filteredOrders.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-50 text-3xl">
-                📋
-              </div>
-
-              <h3 className="mt-5 text-lg font-bold text-slate-900">
-                {orders.length === 0
-                  ? "No purchase orders yet"
-                  : "No matching purchase orders"}
-              </h3>
-
-              <p className="mt-2 text-sm text-slate-500">
-                {orders.length === 0
-                  ? "Create your first purchase order to see it listed here."
-                  : "Try changing your search text."}
-              </p>
-
-              {orders.length === 0 && (
-                <Link
-                  href="/purchase-order"
-                  className="mt-6 inline-flex rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white"
-                >
-                  Create Purchase Order
-                </Link>
-              )}
-
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-
-              <table className="w-full min-w-[1250px] border-collapse text-left">
-
-                <thead>
-                  <tr className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-                    {[
-                      "PO Number / Date",
-                      "Company",
-                      "Supplier / Place",
-                      "Item / HSN",
-                      "Quantity",
-                      "Actual Price",
-                      "Discount",
-                      "Billing Price",
-                      "Actions",
-                    ].map((heading) => (
-                      <th
-                        key={heading}
-                        className="px-5 py-4 font-bold"
-                      >
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-
-                  {filteredOrders.map((order) => (
-                    <tr
-                      key={order.id}
-                      className="align-top transition hover:bg-violet-50/30"
+                {/* NOTICE */}
+                {notice && (
+                    <div
+                        role="status"
+                        className={`mb-6 flex justify-between gap-3 rounded-2xl border bg-white p-4 shadow-sm ${noticeType === "error"
+                                ? "border-red-200"
+                                : "border-emerald-200"
+                            }`}
                     >
-
-                      <td className="px-5 py-5">
-                        <p className="font-bold text-violet-700">
-                          {order.purchaseOrderNumber || "—"}
+                        <p
+                            className={`text-sm font-semibold ${noticeType === "error"
+                                    ? "text-red-700"
+                                    : "text-emerald-700"
+                                }`}
+                        >
+                            {notice}
                         </p>
 
-                        <p className="mt-1 whitespace-nowrap text-xs text-slate-500">
-                          {order.orderDate || "—"}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-5">
-                        <p className="max-w-[200px] break-words text-sm font-semibold">
-                          {order.companyName || order.companyCode || "Legacy PO"}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-5">
-                        <p className="max-w-[190px] break-words font-semibold">
-                          {order.manufacturerName || "—"}
-                        </p>
-
-                        <p className="mt-1 text-xs text-slate-500">
-                          {order.place || "—"}
-                        </p>
-
-                        <p className="mt-1 break-all text-xs text-slate-400">
-                          {order.supplierEmail || ""}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-5">
-                        <p className="max-w-[180px] break-words font-semibold">
-                          {order.itemName || "—"}
-                        </p>
-
-                        <p className="mt-1 text-xs font-semibold text-violet-700">
-                          HSN: {order.hsnCode || "Not mapped"}
-                        </p>
-
-                        <p className="mt-1 inline-block rounded bg-violet-50 px-1.5 py-0.5 text-xs font-semibold text-violet-600">
-                          {order.packaging || "No Packaging"}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-5 text-sm font-semibold">
-                        {order.qty ?? "—"} {order.qtyUnit || "KG"}
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-5 text-sm">
-                        {formatCurrency(order.actualPrice)}
-                      </td>
-
-                      <td className="px-5 py-5 text-sm">
-                        {order.discount ?? 0}
-                        {order.discountType === "percent" ? "%" : " (₹)"}
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-5 text-sm font-bold">
-                        {formatCurrency(order.billingPrice)}
-                      </td>
-
-                      <td className="px-5 py-5">
-                        <div className="flex flex-col items-start gap-2">
-
-                          <button
+                        <button
                             type="button"
-                            onClick={() => {
-                              setEditingOrder({ ...order });
-                              setNotice("");
-                            }}
-                            className="rounded-lg border border-violet-200 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50"
-                          >
-                            Edit
-                          </button>
+                            onClick={() => setNotice("")}
+                            className="text-lg text-slate-400"
+                        >
+                            ×
+                        </button>
+                    </div>
+                )}
 
-                          <button
-                            type="button"
-                            onClick={() => printOrder(order)}
-                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                          >
-                            Print
-                          </button>
+                {/* SUMMARY CARDS */}
+                <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setViewOrder(order);
-                              setNotice("");
-                            }}
-                            className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50"
-                          >
-                            View
-                          </button>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p className="text-sm font-medium text-slate-500">
+                            Total Purchase Orders
+                        </p>
 
-                          <button
-                            type="button"
-                            onClick={() => setDeleteOrder(order)}
-                            className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"
-                          >
-                            Delete
-                          </button>
+                        <p className="mt-3 text-3xl font-black text-slate-950">
+                            {totalOrders}
+                        </p>
+
+                        <p className="mt-2 text-xs text-slate-400">
+                            All saved purchase orders
+                        </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm">
+                        <p className="text-sm font-medium text-slate-500">
+                            Total Billing Price
+                        </p>
+
+                        <p className="mt-3 break-words text-2xl font-black text-violet-700">
+                            {formatCurrency(totalBilling)}
+                        </p>
+
+                        <p className="mt-2 text-xs text-slate-400">
+                            Sum of saved billing prices
+                        </p>
+                    </div>
+
+                </div>
+
+                {/* PURCHASE ORDERS TABLE */}
+                <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/50">
+
+                    <div className="border-b border-slate-100 p-5 sm:p-6">
+                        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+
+                            <div>
+                                <h2 className="text-lg font-bold text-slate-950">
+                                    All Purchase Orders
+                                </h2>
+
+                                <p className="mt-1 text-sm text-slate-500">
+                                    {filteredOrders.length} of {orders.length} orders shown
+                                </p>
+                            </div>
+
+                            <div className="xl:w-[300px]">
+                                <label
+                                    className={labelClass}
+                                    htmlFor="search-orders"
+                                >
+                                    Search Orders
+                                </label>
+
+                                <input
+                                    id="search-orders"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="Search PO, supplier, item, HSN..."
+                                    className={inputClass}
+                                />
+                            </div>
 
                         </div>
-                      </td>
+                    </div>
 
-                    </tr>
-                  ))}
+                    {!isReady ? (
+                        <div className="p-12 text-center text-sm text-slate-500">
+                            Loading purchase orders...
+                        </div>
+                    ) : filteredOrders.length === 0 ? (
+                        <div className="px-6 py-16 text-center">
 
-                </tbody>
-              </table>
+                            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-50 text-3xl">
+                                📋
+                            </div>
+
+                            <h3 className="mt-5 text-lg font-bold text-slate-900">
+                                {orders.length === 0
+                                    ? "No purchase orders yet"
+                                    : "No matching purchase orders"}
+                            </h3>
+
+                            <p className="mt-2 text-sm text-slate-500">
+                                {orders.length === 0
+                                    ? "Create your first purchase order to see it listed here."
+                                    : "Try changing your search text."}
+                            </p>
+
+                            {orders.length === 0 && (
+                                <Link
+                                    href="/purchase-order"
+                                    className="mt-6 inline-flex rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white"
+                                >
+                                    Create Purchase Order
+                                </Link>
+                            )}
+
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+
+                            <table className="w-full min-w-[1250px] border-collapse text-left">
+
+                                <thead>
+                                    <tr className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                                        {[
+                                            "PO Number / Date",
+                                            "Company",
+                                            "Supplier / Place",
+                                            "Item / HSN",
+                                            "Quantity",
+                                            "Actual Price",
+                                            "Discount",
+                                            "Billing Price",
+                                            "Actions",
+                                        ].map((heading) => (
+                                            <th
+                                                key={heading}
+                                                className="px-5 py-4 font-bold"
+                                            >
+                                                {heading}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+
+                                <tbody className="divide-y divide-slate-100">
+
+                                    {filteredOrders.map((order) => (
+                                        <tr
+                                            key={order.id}
+                                            className="align-top transition hover:bg-violet-50/30"
+                                        >
+
+                                            <td className="px-5 py-5">
+                                                <p className="font-bold text-violet-700">
+                                                    {order.purchaseOrderNumber || "—"}
+                                                </p>
+
+                                                <p className="mt-1 whitespace-nowrap text-xs text-slate-500">
+                                                    {order.orderDate || "—"}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-5">
+                                                <p className="max-w-[200px] break-words text-sm font-semibold">
+                                                    {order.companyName || order.companyCode || "Legacy PO"}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-5">
+                                                <p className="max-w-[190px] break-words font-semibold">
+                                                    {order.manufacturerName || "—"}
+                                                </p>
+
+                                                <p className="mt-1 text-xs text-slate-500">
+                                                    {order.place || "—"}
+                                                </p>
+
+                                                <p className="mt-1 break-all text-xs text-slate-400">
+                                                    {order.supplierEmail || ""}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-5">
+                                                <p className="max-w-[180px] break-words font-semibold">
+                                                    {order.itemName || "—"}
+                                                </p>
+
+                                                <p className="mt-1 text-xs font-semibold text-violet-700">
+                                                    HSN: {order.hsnCode || "Not mapped"}
+                                                </p>
+
+                                                <p className="mt-1 inline-block rounded bg-violet-50 px-1.5 py-0.5 text-xs font-semibold text-violet-600">
+                                                    {order.packaging || "No Packaging"}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-5 text-sm font-semibold">
+                                                {order.qty ?? "—"} {order.qtyUnit || "KG"}
+                                            </td>
+
+                                            <td className="whitespace-nowrap px-5 py-5 text-sm">
+                                                {formatCurrency(order.actualPrice)}
+                                            </td>
+
+                                            <td className="px-5 py-5 text-sm">
+                                                {order.discount ?? 0}
+                                                {order.discountType === "percent" ? "%" : " (₹)"}
+                                            </td>
+
+                                            <td className="whitespace-nowrap px-5 py-5 text-sm font-bold">
+                                                {formatCurrency(order.billingPrice)}
+                                            </td>
+
+                                            <td className="px-5 py-5">
+                                                <div className="flex flex-col items-start gap-2">
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setEditingOrder({ ...order });
+                                                            setNotice("");
+                                                        }}
+                                                        className="rounded-lg border border-violet-200 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50"
+                                                    >
+                                                        Edit
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => printOrder(order)}
+                                                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                                                    >
+                                                        Print
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setViewOrder(order);
+                                                            setNotice("");
+                                                        }}
+                                                        className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                                                    >
+                                                        View
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDeleteOrder(order)}
+                                                        className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"
+                                                    >
+                                                        Delete
+                                                    </button>
+
+                                                </div>
+                                            </td>
+
+                                        </tr>
+                                    ))}
+
+                                </tbody>
+                            </table>
+
+                        </div>
+                    )}
+
+                </section>
+
+                <p className="mt-5 text-center text-xs text-slate-400">
+                    Sudha Chemicals · Purchase Order Management
+                </p>
 
             </div>
-          )}
 
-        </section>
-
-        <p className="mt-5 text-center text-xs text-slate-400">
-          Sudha Chemicals · Purchase Order Management
-        </p>
-
-      </div>
-
-      {/* ==========================================
+            {/* ==========================================
           PRINT DETAILS MODAL
       ========================================== */}
 
-      {printOrderData && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm">
+            {printOrderData && (
+                <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm">
 
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="my-5 w-full max-w-2xl rounded-3xl bg-white shadow-2xl"
-          >
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        className="my-5 w-full max-w-2xl rounded-3xl bg-white shadow-2xl"
+                    >
 
-            <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
+                        <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
 
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-violet-700">
-                  Purchase Order
-                </p>
+                            <div>
+                                <p className="text-xs font-bold uppercase tracking-widest text-violet-700">
+                                    Purchase Order
+                                </p>
 
-                <h2 className="mt-1 text-xl font-black text-slate-950">
-                  Print Details
-                </h2>
+                                <h2 className="mt-1 text-xl font-black text-slate-950">
+                                    Print Details
+                                </h2>
 
-                <p className="mt-1 text-sm text-slate-500">
-                  {printOrderData.purchaseOrderNumber}
-                </p>
-              </div>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    {printOrderData.purchaseOrderNumber}
+                                </p>
+                            </div>
 
-              <button
-                type="button"
-                disabled={isPrinting || isHsnLoading}
-                onClick={() => setPrintOrderData(null)}
-                className="rounded-xl px-3 py-2 text-2xl text-slate-400 hover:bg-slate-100 disabled:opacity-50"
-              >
-                ×
-              </button>
+                            <button
+                                type="button"
+                                disabled={isPrinting || isHsnLoading}
+                                onClick={() => setPrintOrderData(null)}
+                                className="rounded-xl px-3 py-2 text-2xl text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                            >
+                                ×
+                            </button>
 
-            </div>
+                        </div>
 
-            <div className="space-y-5 p-5 sm:p-6">
+                        <div className="space-y-5 p-5 sm:p-6">
 
-              {/* COMPANY */}
-              <div className="rounded-2xl bg-violet-50 p-4">
-                <p className="text-xs font-semibold text-violet-700">
-                  COMPANY
-                </p>
+                            {/* COMPANY */}
+                            <div className="rounded-2xl bg-violet-50 p-4">
+                                <p className="text-xs font-semibold text-violet-700">
+                                    COMPANY
+                                </p>
 
-                <p className="mt-1 font-bold text-slate-900">
-                  {COMPANY_DETAILS[printOrderData.companyCode]?.name ||
-                    printOrderData.companyName ||
-                    "Purchase Order"}
-                </p>
-              </div>
+                                <p className="mt-1 font-bold text-slate-900">
+                                    {COMPANY_DETAILS[printOrderData.companyCode]?.name ||
+                                        printOrderData.companyName ||
+                                        "Purchase Order"}
+                                </p>
+                            </div>
 
-              {/* HSN AUTO FETCH */}
-              <div className="rounded-2xl border border-slate-200 p-4">
+                            {/* HSN AUTO FETCH */}
+                            <div className="rounded-2xl border border-slate-200 p-4">
 
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-slate-500">
-                    PRODUCT HSN CODE
-                  </p>
+                                <div className="flex items-center justify-between gap-3">
+                                    <p className="text-xs font-semibold text-slate-500">
+                                        PRODUCT HSN CODE
+                                    </p>
 
-                  {isHsnLoading ? (
-                    <span className="text-xs font-semibold text-violet-600">
-                      Fetching...
-                    </span>
-                  ) : printOrderData.hsnCode ? (
-                    <span className="text-xs font-semibold text-emerald-600">
-                      HSN Available
-                    </span>
-                  ) : (
-                    <span className="text-xs font-semibold text-amber-600">
-                      Not Mapped
-                    </span>
-                  )}
+                                    {isHsnLoading ? (
+                                        <span className="text-xs font-semibold text-violet-600">
+                                            Fetching...
+                                        </span>
+                                    ) : printOrderData.hsnCode ? (
+                                        <span className="text-xs font-semibold text-emerald-600">
+                                            HSN Available
+                                        </span>
+                                    ) : (
+                                        <span className="text-xs font-semibold text-amber-600">
+                                            Not Mapped
+                                        </span>
+                                    )}
+                                </div>
+
+                                <p className="mt-1 text-lg font-bold text-violet-700">
+                                    {isHsnLoading
+                                        ? "Fetching HSN Code..."
+                                        : printOrderData.hsnCode || "HSN not mapped"}
+                                </p>
+
+                                <p className="mt-1 text-xs text-slate-500">
+                                    {printOrderData.itemName}
+                                </p>
+
+                            </div>
+
+                            {/* GST AND PREPARED BY */}
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+                                <div>
+                                    <label className={labelClass}>
+                                        GST Rate (%) *
+                                    </label>
+
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        step="0.01"
+                                        value={gstRate}
+                                        onChange={(e) => setGstRate(e.target.value)}
+                                        className={inputClass}
+                                        placeholder="Enter GST rate"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Prepared By
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        value={preparedBy}
+                                        onChange={(e) => setPreparedBy(e.target.value)}
+                                        className={inputClass}
+                                        placeholder="Enter prepared by name"
+                                    />
+                                </div>
+
+                            </div>
+
+                            {/* PAYMENT TERMS */}
+                            <div>
+                                <label className={labelClass}>
+                                    Payment Terms
+                                </label>
+
+                                <textarea
+                                    rows={3}
+                                    value={paymentTerms}
+                                    onChange={(e) => setPaymentTerms(e.target.value)}
+                                    className={inputClass}
+                                    placeholder="Example: Advance 50%, Balance within 15 Days"
+                                />
+
+                                <p className="mt-1 text-xs text-slate-400">
+                                    Enter text, numbers, percentage or any payment condition.
+                                </p>
+                            </div>
+
+                            {/* VALIDITY */}
+                            <div>
+                                <label className={labelClass}>
+                                    Validity
+                                </label>
+
+                                <textarea
+                                    rows={2}
+                                    value={validity}
+                                    onChange={(e) => setValidity(e.target.value)}
+                                    className={inputClass}
+                                    placeholder="Example: Valid for 30 Days from PO Date"
+                                />
+
+                                <p className="mt-1 text-xs text-slate-400">
+                                    Enter validity manually for this Purchase Order.
+                                </p>
+                            </div>
+
+                            {/* PRICE CALCULATION */}
+                            <div className="rounded-2xl border border-slate-200 p-4">
+
+                                <h3 className="mb-4 font-bold text-slate-900">
+                                    Automatic Price Calculation
+                                </h3>
+
+                                {(() => {
+                                    const totals = getPrintTotals(
+                                        printOrderData,
+                                        gstRate
+                                    );
+
+                                    return (
+                                        <div className="space-y-3">
+
+                                            <div className="flex justify-between gap-3 text-sm">
+                                                <span className="text-slate-500">
+                                                    Quantity
+                                                </span>
+
+                                                <strong>
+                                                    {printOrderData.qty} {printOrderData.qtyUnit || "KG"}
+                                                </strong>
+                                            </div>
+
+                                            <div className="flex justify-between gap-3 text-sm">
+                                                <span className="text-slate-500">
+                                                    Billing Price / Unit
+                                                </span>
+
+                                                <strong>
+                                                    {formatCurrency(printOrderData.billingPrice)}
+                                                </strong>
+                                            </div>
+
+                                            <div className="flex justify-between gap-3 border-t border-slate-100 pt-3 text-sm">
+                                                <span className="text-slate-600">
+                                                    Subtotal
+                                                </span>
+
+                                                <strong>
+                                                    {formatCurrency(totals.subtotal)}
+                                                </strong>
+                                            </div>
+
+                                            <div className="flex justify-between gap-3 text-sm">
+                                                <span className="text-slate-600">
+                                                    GST Amount ({gstRate || 0}%)
+                                                </span>
+
+                                                <strong>
+                                                    {formatCurrency(totals.gstAmount)}
+                                                </strong>
+                                            </div>
+
+                                            <div className="flex justify-between gap-3 rounded-xl bg-violet-50 p-4">
+                                                <span className="font-bold text-violet-900">
+                                                    Grand Total
+                                                </span>
+
+                                                <strong className="text-xl text-violet-800">
+                                                    {formatCurrency(totals.grandTotal)}
+                                                </strong>
+                                            </div>
+
+                                        </div>
+                                    );
+                                })()}
+
+                            </div>
+
+                            {/* ACTION BUTTONS */}
+                            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+
+                                <button
+                                    type="button"
+                                    disabled={isPrinting || isHsnLoading}
+                                    onClick={() => setPrintOrderData(null)}
+                                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+
+                                <button
+                                    type="button"
+                                    disabled={isPrinting || isHsnLoading}
+                                    onClick={generateAndPrint}
+                                    className="rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {isHsnLoading
+                                        ? "Fetching HSN..."
+                                        : isPrinting
+                                            ? "Saving..."
+                                            : "Generate & Print"}
+                                </button>
+
+                            </div>
+
+                        </div>
+                    </section>
                 </div>
+            )}
 
-                <p className="mt-1 text-lg font-bold text-violet-700">
-                  {isHsnLoading
-                    ? "Fetching HSN Code..."
-                    : printOrderData.hsnCode || "HSN not mapped"}
-                </p>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  {printOrderData.itemName}
-                </p>
-
-              </div>
-
-              {/* GST AND PREPARED BY */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-                <div>
-                  <label className={labelClass}>
-                    GST Rate (%) *
-                  </label>
-
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={gstRate}
-                    onChange={(e) => setGstRate(e.target.value)}
-                    className={inputClass}
-                    placeholder="Enter GST rate"
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Prepared By
-                  </label>
-
-                  <input
-                    type="text"
-                    value={preparedBy}
-                    onChange={(e) => setPreparedBy(e.target.value)}
-                    className={inputClass}
-                    placeholder="Enter prepared by name"
-                  />
-                </div>
-
-              </div>
-
-              {/* PAYMENT TERMS */}
-              <div>
-                <label className={labelClass}>
-                  Payment Terms
-                </label>
-
-                <textarea
-                  rows={3}
-                  value={paymentTerms}
-                  onChange={(e) => setPaymentTerms(e.target.value)}
-                  className={inputClass}
-                  placeholder="Example: Advance 50%, Balance within 15 Days"
-                />
-
-                <p className="mt-1 text-xs text-slate-400">
-                  Enter text, numbers, percentage or any payment condition.
-                </p>
-              </div>
-
-              {/* VALIDITY */}
-              <div>
-                <label className={labelClass}>
-                  Validity
-                </label>
-
-                <textarea
-                  rows={2}
-                  value={validity}
-                  onChange={(e) => setValidity(e.target.value)}
-                  className={inputClass}
-                  placeholder="Example: Valid for 30 Days from PO Date"
-                />
-
-                <p className="mt-1 text-xs text-slate-400">
-                  Enter validity manually for this Purchase Order.
-                </p>
-              </div>
-
-              {/* PRICE CALCULATION */}
-              <div className="rounded-2xl border border-slate-200 p-4">
-
-                <h3 className="mb-4 font-bold text-slate-900">
-                  Automatic Price Calculation
-                </h3>
-
-                {(() => {
-                  const totals = getPrintTotals(
-                    printOrderData,
-                    gstRate
-                  );
-
-                  return (
-                    <div className="space-y-3">
-
-                      <div className="flex justify-between gap-3 text-sm">
-                        <span className="text-slate-500">
-                          Quantity
-                        </span>
-
-                        <strong>
-                          {printOrderData.qty} {printOrderData.qtyUnit || "KG"}
-                        </strong>
-                      </div>
-
-                      <div className="flex justify-between gap-3 text-sm">
-                        <span className="text-slate-500">
-                          Billing Price / Unit
-                        </span>
-
-                        <strong>
-                          {formatCurrency(printOrderData.billingPrice)}
-                        </strong>
-                      </div>
-
-                      <div className="flex justify-between gap-3 border-t border-slate-100 pt-3 text-sm">
-                        <span className="text-slate-600">
-                          Subtotal
-                        </span>
-
-                        <strong>
-                          {formatCurrency(totals.subtotal)}
-                        </strong>
-                      </div>
-
-                      <div className="flex justify-between gap-3 text-sm">
-                        <span className="text-slate-600">
-                          GST Amount ({gstRate || 0}%)
-                        </span>
-
-                        <strong>
-                          {formatCurrency(totals.gstAmount)}
-                        </strong>
-                      </div>
-
-                      <div className="flex justify-between gap-3 rounded-xl bg-violet-50 p-4">
-                        <span className="font-bold text-violet-900">
-                          Grand Total
-                        </span>
-
-                        <strong className="text-xl text-violet-800">
-                          {formatCurrency(totals.grandTotal)}
-                        </strong>
-                      </div>
-
-                    </div>
-                  );
-                })()}
-
-              </div>
-
-              {/* ACTION BUTTONS */}
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-
-                <button
-                  type="button"
-                  disabled={isPrinting || isHsnLoading}
-                  onClick={() => setPrintOrderData(null)}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isPrinting || isHsnLoading}
-                  onClick={generateAndPrint}
-                  className="rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isHsnLoading
-                    ? "Fetching HSN..."
-                    : isPrinting
-                      ? "Saving..."
-                      : "Generate & Print"}
-                </button>
-
-              </div>
-
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* ==========================================
+            {/* ==========================================
           EDIT MODAL
       ========================================== */}
 
-      {editingOrder && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
+            {editingOrder && (
+                <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
 
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="my-5 w-full max-w-3xl rounded-3xl bg-white shadow-2xl"
-          >
-
-            <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
-
-              <div>
-                <h2 className="text-xl font-black text-slate-950">
-                  Edit Purchase Order
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  {editingOrder.purchaseOrderNumber}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setEditingOrder(null)}
-                className="rounded-xl px-3 py-2 text-xl text-slate-400 hover:bg-slate-100"
-              >
-                ×
-              </button>
-
-            </div>
-
-            <form onSubmit={saveEdit} className="p-5 sm:p-6">
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-                <div>
-                  <label className={labelClass}>
-                    Manufacturer / Trader *
-                  </label>
-
-                  <input
-                    name="manufacturerName"
-                    required
-                    defaultValue={editingOrder.manufacturerName || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Item Name *
-                  </label>
-
-                  <input
-                    name="itemName"
-                    required
-                    defaultValue={editingOrder.itemName || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    HSN Code
-                  </label>
-
-                  <input
-                    name="hsnCode"
-                    defaultValue={editingOrder.hsnCode || ""}
-                    className={inputClass}
-                    placeholder="Auto-filled from product HSN master"
-                  />
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    Entered HSN Code will be used first. If blank, Product HSN Master will be checked.
-                  </p>
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Packaging
-                  </label>
-
-                  <select
-                    name="packaging"
-                    defaultValue={editingOrder.packaging || ""}
-                    className={inputClass}
-                  >
-                    <option value="">Select packaging type</option>
-
-                    {packagingOptions.map((pack) => (
-                      <option key={pack} value={pack}>
-                        {pack}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Quantity *
-                  </label>
-
-                  <div className="flex gap-2">
-
-                    <input
-                      name="qty"
-                      type="number"
-                      min="0.001"
-                      step="any"
-                      required
-                      defaultValue={editingOrder.qty ?? ""}
-                      className={inputClass}
-                    />
-
-                    <select
-                      name="qtyUnit"
-                      defaultValue={editingOrder.qtyUnit || "KG"}
-                      className="w-24 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm"
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        className="my-5 w-full max-w-3xl rounded-3xl bg-white shadow-2xl"
                     >
-                      {units.map((unit) => (
-                        <option key={unit} value={unit}>
-                          {unit}
-                        </option>
-                      ))}
-                    </select>
 
-                  </div>
+                        <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
+
+                            <div>
+                                <h2 className="text-xl font-black text-slate-950">
+                                    Edit Purchase Order
+                                </h2>
+
+                                <p className="mt-1 text-sm text-slate-500">
+                                    {editingOrder.purchaseOrderNumber}
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setEditingOrder(null)}
+                                className="rounded-xl px-3 py-2 text-xl text-slate-400 hover:bg-slate-100"
+                            >
+                                ×
+                            </button>
+
+                        </div>
+
+                        <form onSubmit={saveEdit} className="p-5 sm:p-6">
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Manufacturer / Trader *
+                                    </label>
+
+                                    <input
+                                        name="manufacturerName"
+                                        required
+                                        defaultValue={editingOrder.manufacturerName || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Item Name *
+                                    </label>
+
+                                    <input
+                                        name="itemName"
+                                        required
+                                        defaultValue={editingOrder.itemName || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        HSN Code
+                                    </label>
+
+                                    <input
+                                        name="hsnCode"
+                                        defaultValue={editingOrder.hsnCode || ""}
+                                        className={inputClass}
+                                        placeholder="Auto-filled from product HSN master"
+                                    />
+
+                                    <p className="mt-1 text-xs text-slate-400">
+                                        Entered HSN Code will be used first. If blank, Product HSN Master will be checked.
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Packaging
+                                    </label>
+
+                                    <select
+                                        name="packaging"
+                                        defaultValue={editingOrder.packaging || ""}
+                                        className={inputClass}
+                                    >
+                                        <option value="">Select packaging type</option>
+
+                                        {packagingOptions.map((pack) => (
+                                            <option key={pack} value={pack}>
+                                                {pack}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Quantity *
+                                    </label>
+
+                                    <div className="flex gap-2">
+
+                                        <input
+                                            name="qty"
+                                            type="number"
+                                            min="0.001"
+                                            step="any"
+                                            required
+                                            defaultValue={editingOrder.qty ?? ""}
+                                            className={inputClass}
+                                        />
+
+                                        <select
+                                            name="qtyUnit"
+                                            defaultValue={editingOrder.qtyUnit || "KG"}
+                                            className="w-24 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm"
+                                        >
+                                            {units.map((unit) => (
+                                                <option key={unit} value={unit}>
+                                                    {unit}
+                                                </option>
+                                            ))}
+                                        </select>
+
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Place *
+                                    </label>
+
+                                    <input
+                                        name="place"
+                                        required
+                                        defaultValue={editingOrder.place || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Supplier Email
+                                    </label>
+
+                                    <input
+                                        name="supplierEmail"
+                                        type="email"
+                                        defaultValue={editingOrder.supplierEmail || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Ex / For *
+                                    </label>
+
+                                    <select
+                                        name="exFor"
+                                        required
+                                        defaultValue={editingOrder.exFor || ""}
+                                        className={inputClass}
+                                    >
+                                        <option value="">Select option</option>
+                                        <option value="Ex">Ex</option>
+                                        <option value="For">For</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Actual Price (₹) *
+                                    </label>
+
+                                    <input
+                                        name="actualPrice"
+                                        type="number"
+                                        min="0"
+                                        step="any"
+                                        required
+                                        defaultValue={editingOrder.actualPrice ?? ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Discount *
+                                    </label>
+
+                                    <div className="flex gap-2">
+
+                                        <input
+                                            name="discount"
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            required
+                                            defaultValue={editingOrder.discount ?? 0}
+                                            className={inputClass}
+                                        />
+
+                                        <select
+                                            name="discountType"
+                                            defaultValue={editingOrder.discountType || "percent"}
+                                            className="w-32 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm"
+                                        >
+                                            <option value="percent">Percent %</option>
+                                            <option value="amount">Fixed ₹</option>
+                                        </select>
+
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Billing Price (₹) *
+                                    </label>
+
+                                    <input
+                                        name="billingPrice"
+                                        type="number"
+                                        min="0"
+                                        step="any"
+                                        required
+                                        defaultValue={editingOrder.billingPrice ?? ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Broker Name
+                                    </label>
+
+                                    <input
+                                        name="brokerName"
+                                        defaultValue={editingOrder.brokerName || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>
+                                        Broker Contact
+                                    </label>
+
+                                    <input
+                                        name="brokerContactNumber"
+                                        type="tel"
+                                        maxLength={10}
+                                        defaultValue={editingOrder.brokerContactNumber || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div className="sm:col-span-2">
+                                    <label className={labelClass}>
+                                        Broker Email
+                                    </label>
+
+                                    <input
+                                        name="brokerEmail"
+                                        type="email"
+                                        defaultValue={editingOrder.brokerEmail || ""}
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                            </div>
+
+                            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingOrder(null)}
+                                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                                >
+                                    Cancel
+                                </button>
+
+                                <button
+                                    type="submit"
+                                    className="rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white hover:bg-violet-800"
+                                >
+                                    Save Changes
+                                </button>
+
+                            </div>
+
+                        </form>
+                    </section>
                 </div>
+            )}
 
-                <div>
-                  <label className={labelClass}>
-                    Place *
-                  </label>
-
-                  <input
-                    name="place"
-                    required
-                    defaultValue={editingOrder.place || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Supplier Email
-                  </label>
-
-                  <input
-                    name="supplierEmail"
-                    type="email"
-                    defaultValue={editingOrder.supplierEmail || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Ex / For *
-                  </label>
-
-                  <select
-                    name="exFor"
-                    required
-                    defaultValue={editingOrder.exFor || ""}
-                    className={inputClass}
-                  >
-                    <option value="">Select option</option>
-                    <option value="Ex">Ex</option>
-                    <option value="For">For</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Actual Price (₹) *
-                  </label>
-
-                  <input
-                    name="actualPrice"
-                    type="number"
-                    min="0"
-                    step="any"
-                    required
-                    defaultValue={editingOrder.actualPrice ?? ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Discount *
-                  </label>
-
-                  <div className="flex gap-2">
-
-                    <input
-                      name="discount"
-                      type="number"
-                      min="0"
-                      step="any"
-                      required
-                      defaultValue={editingOrder.discount ?? 0}
-                      className={inputClass}
-                    />
-
-                    <select
-                      name="discountType"
-                      defaultValue={editingOrder.discountType || "percent"}
-                      className="w-32 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm"
-                    >
-                      <option value="percent">Percent %</option>
-                      <option value="amount">Fixed ₹</option>
-                    </select>
-
-                  </div>
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Billing Price (₹) *
-                  </label>
-
-                  <input
-                    name="billingPrice"
-                    type="number"
-                    min="0"
-                    step="any"
-                    required
-                    defaultValue={editingOrder.billingPrice ?? ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Broker Name
-                  </label>
-
-                  <input
-                    name="brokerName"
-                    defaultValue={editingOrder.brokerName || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Broker Contact
-                  </label>
-
-                  <input
-                    name="brokerContactNumber"
-                    type="tel"
-                    maxLength={10}
-                    defaultValue={editingOrder.brokerContactNumber || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>
-                    Broker Email
-                  </label>
-
-                  <input
-                    name="brokerEmail"
-                    type="email"
-                    defaultValue={editingOrder.brokerEmail || ""}
-                    className={inputClass}
-                  />
-                </div>
-
-              </div>
-
-              <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-
-                <button
-                  type="button"
-                  onClick={() => setEditingOrder(null)}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  className="rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white hover:bg-violet-800"
-                >
-                  Save Changes
-                </button>
-
-              </div>
-
-            </form>
-          </section>
-        </div>
-      )}
-
-      {/* ==========================================
+            {/* ==========================================
           DELETE MODAL
       ========================================== */}
 
-      {deleteOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+            {deleteOrder && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
 
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
-          >
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+                    >
 
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-xl text-red-600">
-              !
-            </div>
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-xl text-red-600">
+                            !
+                        </div>
 
-            <h2 className="mt-4 text-xl font-black text-slate-950">
-              Delete Purchase Order?
-            </h2>
+                        <h2 className="mt-4 text-xl font-black text-slate-950">
+                            Delete Purchase Order?
+                        </h2>
 
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              Are you sure you want to delete{" "}
-              <strong className="text-slate-800">
-                {deleteOrder.purchaseOrderNumber || "this order"}
-              </strong>
-              ? This action cannot be undone.
-            </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-500">
+                            Are you sure you want to delete{" "}
+                            <strong className="text-slate-800">
+                                {deleteOrder.purchaseOrderNumber || "this order"}
+                            </strong>
+                            ? This action cannot be undone.
+                        </p>
 
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
 
-              <button
-                type="button"
-                onClick={() => setDeleteOrder(null)}
-                className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
+                            <button
+                                type="button"
+                                onClick={() => setDeleteOrder(null)}
+                                className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                            >
+                                Cancel
+                            </button>
 
-              <button
-                type="button"
-                onClick={confirmDelete}
-                className="rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700"
-              >
-                Delete Order
-              </button>
+                            <button
+                                type="button"
+                                onClick={confirmDelete}
+                                className="rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700"
+                            >
+                                Delete Order
+                            </button>
 
-            </div>
+                        </div>
 
-          </section>
-        </div>
-      )}
+                    </section>
+                </div>
+            )}
 
-      {/* ==========================================
+            {/* ==========================================
           VIEW MODAL
       ========================================== */}
 
-      {viewOrder && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
+            {viewOrder && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
 
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="my-5 max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-2xl"
-          >
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        className="my-5 max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-2xl"
+                    >
 
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-5 sm:p-6">
+                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-5 sm:p-6">
 
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-violet-700">
-                  {viewOrder.companyName || "Sudha Chemicals"}
-                </p>
+                            <div>
+                                <p className="text-xs font-bold uppercase tracking-widest text-violet-700">
+                                    {viewOrder.companyName || "Sudha Chemicals"}
+                                </p>
 
-                <h2 className="mt-1 text-xl font-black text-slate-950 sm:text-2xl">
-                  Purchase Order Details
-                </h2>
+                                <h2 className="mt-1 text-xl font-black text-slate-950 sm:text-2xl">
+                                    Purchase Order Details
+                                </h2>
 
-                <p className="mt-1 text-sm text-slate-500">
-                  {viewOrder.purchaseOrderNumber || "Purchase Order"}
-                </p>
-              </div>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    {viewOrder.purchaseOrderNumber || "Purchase Order"}
+                                </p>
+                            </div>
 
-              <button
-                type="button"
-                onClick={() => setViewOrder(null)}
-                className="rounded-xl px-3 py-2 text-2xl text-slate-400 hover:bg-slate-100"
-              >
-                ×
-              </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewOrder(null)}
+                                className="rounded-xl px-3 py-2 text-2xl text-slate-400 hover:bg-slate-100"
+                            >
+                                ×
+                            </button>
 
-            </div>
+                        </div>
 
-            <div className="space-y-7 p-5 sm:p-7">
+                        <div className="space-y-7 p-5 sm:p-7">
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4">
 
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">
-                    Purchase Order Number
-                  </p>
+                                <div>
+                                    <p className="text-xs font-semibold text-slate-500">
+                                        Purchase Order Number
+                                    </p>
 
-                  <p className="mt-1 font-bold text-violet-700">
-                    {viewOrder.purchaseOrderNumber || "—"}
-                  </p>
+                                    <p className="mt-1 font-bold text-violet-700">
+                                        {viewOrder.purchaseOrderNumber || "—"}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs font-semibold text-slate-500">
+                                        Company
+                                    </p>
+
+                                    <p className="mt-1 text-sm font-bold text-slate-900">
+                                        {viewOrder.companyCode || "Legacy"}
+                                    </p>
+                                </div>
+
+                            </div>
+
+                            {/* SUPPLIER & ITEM DETAILS */}
+                            <section>
+
+                                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
+                                    Supplier & Item Details
+                                </h3>
+
+                                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+                                    <Detail label="Order Date" value={viewOrder.orderDate} />
+
+                                    <Detail
+                                        label="Manufacturer / Trader"
+                                        value={viewOrder.manufacturerName}
+                                    />
+
+                                    <Detail
+                                        label="Item Name"
+                                        value={viewOrder.itemName}
+                                    />
+
+                                    <Detail
+                                        label="HSN Code"
+                                        value={viewOrder.hsnCode}
+                                    />
+
+                                    <Detail
+                                        label="Packaging"
+                                        value={viewOrder.packaging}
+                                    />
+
+                                    <Detail
+                                        label="Quantity"
+                                        value={`${viewOrder.qty ?? "—"} ${viewOrder.qtyUnit || "KG"}`}
+                                    />
+
+                                    <Detail label="Place" value={viewOrder.place} />
+
+                                    <Detail
+                                        label="Supplier Email"
+                                        value={viewOrder.supplierEmail}
+                                    />
+
+                                    <Detail
+                                        label="Ex / For"
+                                        value={viewOrder.exFor}
+                                    />
+
+                                </div>
+                            </section>
+
+                            {/* PRICING */}
+                            <section>
+
+                                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
+                                    Pricing
+                                </h3>
+
+                                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+                                    <Detail
+                                        label="Actual Price"
+                                        value={formatCurrency(viewOrder.actualPrice)}
+                                    />
+
+                                    <Detail
+                                        label="Discount"
+                                        value={`${viewOrder.discount ?? 0}${viewOrder.discountType === "percent" ? "%" : " (Fixed ₹)"}`}
+                                    />
+
+                                    <Detail
+                                        label="Billing Price"
+                                        value={formatCurrency(viewOrder.billingPrice)}
+                                    />
+
+                                </div>
+                            </section>
+
+                            {/* BROKER DETAILS */}
+                            <section>
+
+                                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
+                                    Broker Details
+                                </h3>
+
+                                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+                                    <Detail
+                                        label="Broker Name"
+                                        value={viewOrder.brokerName}
+                                    />
+
+                                    <Detail
+                                        label="Broker Contact Number"
+                                        value={viewOrder.brokerContactNumber}
+                                    />
+
+                                    <Detail
+                                        label="Broker Email"
+                                        value={viewOrder.brokerEmail}
+                                    />
+
+                                </div>
+                            </section>
+
+                            {/* SAVED PRINT DETAILS */}
+                            <section>
+
+                                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
+                                    Saved Print Details
+                                </h3>
+
+                                {viewOrder.subtotal !== null &&
+                                    viewOrder.subtotal !== undefined ? (
+
+                                    <div className="rounded-2xl border border-violet-100 bg-violet-50/50 p-4">
+
+                                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+
+                                            <Detail
+                                                label="Subtotal"
+                                                value={formatCurrency(viewOrder.subtotal)}
+                                            />
+
+                                            <Detail
+                                                label="GST Rate"
+                                                value={`${viewOrder.gstRate}%`}
+                                            />
+
+                                            <Detail
+                                                label="GST Amount"
+                                                value={formatCurrency(viewOrder.gstAmount)}
+                                            />
+
+                                            <Detail
+                                                label="Grand Total"
+                                                value={formatCurrency(viewOrder.grandTotal)}
+                                            />
+
+                                        </div>
+
+                                        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-violet-100 pt-3 sm:grid-cols-2">
+
+                                            <Detail
+                                                label="Prepared By"
+                                                value={viewOrder.preparedBy}
+                                            />
+
+                                            <Detail
+                                                label="Payment Terms"
+                                                value={viewOrder.paymentTerms}
+                                            />
+
+                                            <Detail
+                                                label="Validity"
+                                                value={viewOrder.validity}
+                                            />
+
+                                        </div>
+
+                                    </div>
+
+                                ) : (
+
+                                    <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+                                        Print details have not been generated for this Purchase Order yet.
+                                    </p>
+
+                                )}
+
+                            </section>
+
+                            {/* VIEW ACTIONS */}
+                            <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+
+                                <button
+                                    type="button"
+                                    onClick={() => printOrder(viewOrder)}
+                                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                                >
+                                    {viewOrder.subtotal !== null &&
+                                        viewOrder.subtotal !== undefined
+                                        ? "Reprint Purchase Order"
+                                        : "Generate Print"}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditingOrder({ ...viewOrder });
+                                        setViewOrder(null);
+                                    }}
+                                    className="rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800"
+                                >
+                                    Edit Purchase Order
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setViewOrder(null)}
+                                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                                >
+                                    Close
+                                </button>
+
+                            </div>
+
+                        </div>
+                    </section>
                 </div>
+            )}
 
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">
-                    Company
-                  </p>
-
-                  <p className="mt-1 text-sm font-bold text-slate-900">
-                    {viewOrder.companyCode || "Legacy"}
-                  </p>
-                </div>
-
-              </div>
-
-              {/* SUPPLIER & ITEM DETAILS */}
-              <section>
-
-                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
-                  Supplier & Item Details
-                </h3>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
-                  <Detail label="Order Date" value={viewOrder.orderDate} />
-
-                  <Detail
-                    label="Manufacturer / Trader"
-                    value={viewOrder.manufacturerName}
-                  />
-
-                  <Detail
-                    label="Item Name"
-                    value={viewOrder.itemName}
-                  />
-
-                  <Detail
-                    label="HSN Code"
-                    value={viewOrder.hsnCode}
-                  />
-
-                  <Detail
-                    label="Packaging"
-                    value={viewOrder.packaging}
-                  />
-
-                  <Detail
-                    label="Quantity"
-                    value={`${viewOrder.qty ?? "—"} ${viewOrder.qtyUnit || "KG"}`}
-                  />
-
-                  <Detail label="Place" value={viewOrder.place} />
-
-                  <Detail
-                    label="Supplier Email"
-                    value={viewOrder.supplierEmail}
-                  />
-
-                  <Detail
-                    label="Ex / For"
-                    value={viewOrder.exFor}
-                  />
-
-                </div>
-              </section>
-
-              {/* PRICING */}
-              <section>
-
-                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
-                  Pricing
-                </h3>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
-                  <Detail
-                    label="Actual Price"
-                    value={formatCurrency(viewOrder.actualPrice)}
-                  />
-
-                  <Detail
-                    label="Discount"
-                    value={`${viewOrder.discount ?? 0}${viewOrder.discountType === "percent" ? "%" : " (Fixed ₹)"}`}
-                  />
-
-                  <Detail
-                    label="Billing Price"
-                    value={formatCurrency(viewOrder.billingPrice)}
-                  />
-
-                </div>
-              </section>
-
-              {/* BROKER DETAILS */}
-              <section>
-
-                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
-                  Broker Details
-                </h3>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
-                  <Detail
-                    label="Broker Name"
-                    value={viewOrder.brokerName}
-                  />
-
-                  <Detail
-                    label="Broker Contact Number"
-                    value={viewOrder.brokerContactNumber}
-                  />
-
-                  <Detail
-                    label="Broker Email"
-                    value={viewOrder.brokerEmail}
-                  />
-
-                </div>
-              </section>
-
-              {/* SAVED PRINT DETAILS */}
-              <section>
-
-                <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-bold uppercase tracking-wider text-slate-500">
-                  Saved Print Details
-                </h3>
-
-                {viewOrder.subtotal !== null &&
-                viewOrder.subtotal !== undefined ? (
-
-                  <div className="rounded-2xl border border-violet-100 bg-violet-50/50 p-4">
-
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-
-                      <Detail
-                        label="Subtotal"
-                        value={formatCurrency(viewOrder.subtotal)}
-                      />
-
-                      <Detail
-                        label="GST Rate"
-                        value={`${viewOrder.gstRate}%`}
-                      />
-
-                      <Detail
-                        label="GST Amount"
-                        value={formatCurrency(viewOrder.gstAmount)}
-                      />
-
-                      <Detail
-                        label="Grand Total"
-                        value={formatCurrency(viewOrder.grandTotal)}
-                      />
-
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-1 gap-4 border-t border-violet-100 pt-3 sm:grid-cols-2">
-
-                      <Detail
-                        label="Prepared By"
-                        value={viewOrder.preparedBy}
-                      />
-
-                      <Detail
-                        label="Payment Terms"
-                        value={viewOrder.paymentTerms}
-                      />
-
-                      <Detail
-                        label="Validity"
-                        value={viewOrder.validity}
-                      />
-
-                    </div>
-
-                  </div>
-
-                ) : (
-
-                  <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-                    Print details have not been generated for this Purchase Order yet.
-                  </p>
-
-                )}
-
-              </section>
-
-              {/* VIEW ACTIONS */}
-              <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-
-                <button
-                  type="button"
-                  onClick={() => printOrder(viewOrder)}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  {viewOrder.subtotal !== null &&
-                  viewOrder.subtotal !== undefined
-                    ? "Reprint Purchase Order"
-                    : "Generate Print"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingOrder({ ...viewOrder });
-                    setViewOrder(null);
-                  }}
-                  className="rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800"
-                >
-                  Edit Purchase Order
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setViewOrder(null)}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
-                >
-                  Close
-                </button>
-
-              </div>
-
-            </div>
-          </section>
-        </div>
-      )}
-
-    </main>
-  );
+        </main>
+    );
 }

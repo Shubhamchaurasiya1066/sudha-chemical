@@ -14,6 +14,7 @@ const initialForm = {
     companyName: "", manufacturerName: "", place: "",
     qty: "", qtyUnit: "KG", filledBy: "", ipAddress: "",
     customerName: "", customerAddress: "", customerNumber: "", emailId: "",
+    purchaseNumber: "", shippingAddress: "",
     rate: "", freight: "", exFor: "", paymentTerms: "", itemName: "",
     brokerName: "", brokerContactNumber: "", brokerEmailId: "",
     otherPersonName: "", gstExtra: false,
@@ -545,6 +546,17 @@ export default function SalesOrderPage() {
                                         error={errors[field.name]}
                                     />
                                 ))}
+
+                                <Field
+                                    field={{ name: "purchaseNumber", label: "Purchase Number", placeholder: "Enter purchase number" }}
+                                    value={form.purchaseNumber}
+                                    onChange={updateField}
+                                />
+                                <Field
+                                    field={{ name: "shippingAddress", label: "Shipping Address", placeholder: "Enter shipping address", textarea: true }}
+                                    value={form.shippingAddress}
+                                    onChange={updateField}
+                                />
 
                                 <div>
                                     <label htmlFor="itemName" className="mb-2 block text-sm font-semibold text-slate-700">

@@ -52,7 +52,7 @@ function downloadCSV(orders) {
         ["place", "Place / Destination"], ["qty", "Quantity"], ["qtyUnit", "Quantity Unit"],
         ["dispatchedQty", "Dispatched Quantity"], ["remainingQty", "Remaining Quantity"], ["dispatchStatus", "Dispatch Status"],
         ["filledBy", "Form Filled By"], ["ipAddress", "IP Address"], ["customerName", "Customer Name"],
-        ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"],
+        ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"], ["purchaseNumber", "Purchase Number"], ["shippingAddress", "Shipping Address"],
         ["emailId", "Customer Email"], ["rate", "Rate"], ["gstExtra", "GST Extra"],
         ["freight", "Freight"], ["exFor", "Ex/For"], ["paymentTerms", "Payment Terms"],
         ["itemName", "Item Name"], ["brokerName", "Broker Name"],
@@ -124,7 +124,7 @@ export default function SalesOrdersPage() {
         return orders.filter((order) => {
             const searchable = [
                 order.orderNumber, order.orderDate, order.companyName, order.manufacturerName,
-                order.customerName, order.customerNumber, order.emailId, order.itemName,
+                order.customerName, order.customerNumber, order.emailId, order.purchaseNumber, order.shippingAddress, order.itemName,
                 order.place, order.brokerName, order.otherPersonName, order.filledBy,
                 getQuantity(order),
             ].join(" ").toLowerCase();
@@ -209,7 +209,7 @@ export default function SalesOrdersPage() {
             ["Company Name", order.companyName], ["Manufacturer / Trader", order.manufacturerName],
             ["Place / Destination", order.place], ["Quantity", getQuantity(order)],
             ["Filled By", order.filledBy], ["Customer Name", order.customerName],
-            ["Customer Address", order.customerAddress], ["Customer Number", order.customerNumber],
+            ["Customer Address", order.customerAddress], ["Customer Number", order.customerNumber], ["Purchase Number", order.purchaseNumber], ["Shipping Address", order.shippingAddress],
             ["Email", order.emailId], ["Item Name", order.itemName], ["Rate", money(order.rate)],
             ["GST", getGstExtra(order)], ["Freight", money(order.freight)], ["Ex/For", order.exFor],
             ["Payment Terms", order.paymentTerms], ["Broker Name", order.brokerName],
@@ -230,7 +230,7 @@ export default function SalesOrdersPage() {
             `Order Number: ${order.orderNumber || "-"}`, `Order Date: ${order.orderDate || "-"}`,
             `Company: ${order.companyName || "-"}`, `Manufacturer / Trader: ${order.manufacturerName || "-"}`,
             `Place / Destination: ${order.place || "-"}`, `Quantity: ${getQuantity(order)}`,
-            `Customer: ${order.customerName || "-"}`, `Item: ${order.itemName || "-"}`,
+            `Customer: ${order.customerName || "-"}`, `Purchase Number: ${order.purchaseNumber || "-"}`, `Shipping Address: ${order.shippingAddress || "-"}`, `Item: ${order.itemName || "-"}`,
             `Rate: ${money(order.rate)}`, `GST: ${getGstExtra(order)}`, `Freight: ${money(order.freight)}`,
         ].join("\n");
         window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -310,7 +310,7 @@ export default function SalesOrdersPage() {
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[1500px] text-left text-sm">
+                            <table className="w-full min-w-[1800px] text-left text-sm">
                                 <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
                                     <tr>
                                         <th className="px-5 py-4 font-bold">Order</th>
@@ -318,6 +318,8 @@ export default function SalesOrdersPage() {
                                         <th className="px-5 py-4 font-bold">Manufacturer</th>
                                         <th className="px-5 py-4 font-bold">Destination</th>
                                         <th className="px-5 py-4 font-bold">Customer</th>
+                                        <th className="px-5 py-4 font-bold">Purchase Number</th>
+                                        <th className="px-5 py-4 font-bold">Shipping Address</th>
                                         <th className="px-5 py-4 font-bold">Item Name</th>
                                         <th className="px-5 py-4 font-bold">Dispatch Progress</th>
                                         <th className="px-5 py-4 font-bold">Rate</th>
@@ -339,6 +341,8 @@ export default function SalesOrdersPage() {
                                                 <p className="font-semibold text-slate-800">{order.customerName || "—"}</p>
                                                 <p className="mt-1 text-xs text-slate-400">{order.customerNumber || "—"}</p>
                                             </td>
+                                            <td className="px-5 py-4 text-slate-700">{order.purchaseNumber || "—"}</td>
+                                            <td className="max-w-xs whitespace-pre-wrap break-words px-5 py-4 text-slate-700">{order.shippingAddress || "—"}</td>
                                             <td className="px-5 py-4 font-medium text-slate-700">{order.itemName || "—"}</td>
                                             <td className="min-w-52 px-5 py-4">
                                                 <div className="flex justify-between text-xs"><span className="font-bold text-slate-800">Ordered</span><span>{Number(order.qty).toLocaleString("en-IN")} {order.qtyUnit}</span></div>
@@ -388,8 +392,8 @@ export default function SalesOrdersPage() {
                                 ) : (
                                     <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Destination</span><div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">No preset destination</div></label>
                                 )}
-                                {[["customerName", "Customer Name"], ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"], ["emailId", "Customer Email"], ["itemName", "Item Name"], ["rate", "Rate"], ["freight", "Freight"], ["exFor", "Ex/For"], ["paymentTerms", "Payment Terms"], ["filledBy", "Form Filled By"], ["brokerName", "Broker Name"], ["brokerContactNumber", "Broker Contact Number"], ["brokerEmailId", "Broker Email"], ["otherPersonName", "Other Person Name"]].map(([key, label]) => (
-                                    <label key={key} className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">{label}</span><input value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} type={key === "rate" || key === "freight" ? "number" : "text"} className={inputClass} /></label>
+                                {[["customerName", "Customer Name"], ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"], ["emailId", "Customer Email"], ["purchaseNumber", "Purchase Number"], ["shippingAddress", "Shipping Address"], ["itemName", "Item Name"], ["rate", "Rate"], ["freight", "Freight"], ["exFor", "Ex/For"], ["paymentTerms", "Payment Terms"], ["filledBy", "Form Filled By"], ["brokerName", "Broker Name"], ["brokerContactNumber", "Broker Contact Number"], ["brokerEmailId", "Broker Email"], ["otherPersonName", "Other Person Name"]].map(([key, label]) => (
+                                    <label key={key} className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">{label}</span>{key === "shippingAddress" ? <textarea rows={2} value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} className={inputClass} /> : <input value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} type={key === "rate" || key === "freight" ? "number" : "text"} className={inputClass} />}</label>
                                 ))}
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Quantity</span><div className="flex gap-2"><input required value={editForm.qty ?? ""} onChange={(e) => setEditForm({ ...editForm, qty: e.target.value })} className={inputClass} /><select value={editForm.qtyUnit || "KG"} onChange={(e) => setEditForm({ ...editForm, qtyUnit: e.target.value })} className={inputClass + " max-w-28"}>{[["L", "L"], ["KG", "KG"], ["MT", "MT"], ["BAG", "BAG"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div></label>
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">GST Setting</span><select value={String(editForm.gstExtra !== false)} onChange={(e) => setEditForm({ ...editForm, gstExtra: e.target.value === "true" })} className={inputClass}><option value="true">Rate + GST Extra</option><option value="false">No GST Extra</option></select></label>
@@ -414,7 +418,7 @@ export default function SalesOrdersPage() {
                         <div className="grid gap-4 p-6 sm:grid-cols-2">
                             <div className="rounded-xl border border-blue-100 bg-blue-50 p-4"><p className="text-xs font-semibold text-blue-600">Dispatched Quantity</p><p className="mt-1 text-sm font-bold text-blue-900">{Number(selectedOrder.dispatchedQty || 0).toLocaleString("en-IN")} {selectedOrder.qtyUnit} ({selectedOrder.dispatchCount || 0} dispatches)</p></div>
                             <div className="rounded-xl border border-amber-100 bg-amber-50 p-4"><p className="text-xs font-semibold text-amber-600">Remaining Quantity</p><p className="mt-1 text-sm font-bold text-amber-900">{Number(selectedOrder.remainingQty || 0).toLocaleString("en-IN")} {selectedOrder.qtyUnit}</p></div>
-                            {[["Company Name", selectedOrder.companyName], ["Manufacturer / Trader", selectedOrder.manufacturerName], ["Order Date", selectedOrder.orderDate], ["Place / Destination", selectedOrder.place], ["Quantity", getQuantity(selectedOrder)], ["Form Filled By", selectedOrder.filledBy], ["Customer Name", selectedOrder.customerName], ["Customer Address", selectedOrder.customerAddress], ["Customer Number", selectedOrder.customerNumber], ["Customer Email", selectedOrder.emailId], ["Item Name", selectedOrder.itemName], ["Rate", money(selectedOrder.rate)], ["GST Extra", getGstExtra(selectedOrder)], ["Freight", money(selectedOrder.freight)], ["Ex/For", selectedOrder.exFor], ["Payment Terms", selectedOrder.paymentTerms], ["Broker Name", selectedOrder.brokerName], ["Broker Contact", selectedOrder.brokerContactNumber], ["Broker Email", selectedOrder.brokerEmailId], ["Other Person Name", selectedOrder.otherPersonName]].map(([label, value]) => (
+                            {[["Company Name", selectedOrder.companyName], ["Manufacturer / Trader", selectedOrder.manufacturerName], ["Order Date", selectedOrder.orderDate], ["Place / Destination", selectedOrder.place], ["Quantity", getQuantity(selectedOrder)], ["Form Filled By", selectedOrder.filledBy], ["Customer Name", selectedOrder.customerName], ["Customer Address", selectedOrder.customerAddress], ["Customer Number", selectedOrder.customerNumber], ["Customer Email", selectedOrder.emailId], ["Purchase Number", selectedOrder.purchaseNumber], ["Shipping Address", selectedOrder.shippingAddress], ["Item Name", selectedOrder.itemName], ["Rate", money(selectedOrder.rate)], ["GST Extra", getGstExtra(selectedOrder)], ["Freight", money(selectedOrder.freight)], ["Ex/For", selectedOrder.exFor], ["Payment Terms", selectedOrder.paymentTerms], ["Broker Name", selectedOrder.brokerName], ["Broker Contact", selectedOrder.brokerContactNumber], ["Broker Email", selectedOrder.brokerEmailId], ["Other Person Name", selectedOrder.otherPersonName]].map(([label, value]) => (
                                 <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-4"><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-1 break-words text-sm font-bold text-slate-800">{value === null || value === undefined || value === "" ? "—" : value}</p></div>
                             ))}
                         </div>

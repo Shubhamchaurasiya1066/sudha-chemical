@@ -1,5 +1,9 @@
 
 import { query, transaction } from '@/lib/db';
+import {
+  assertInventoryPeriodsOpen,
+  lockInventoryCompanies,
+} from '@/lib/inventory-period-lock';
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 
@@ -9,6 +13,8 @@ const COMPANIES = {
   NAG: 'M/S NIRMAL AGENCIES (GWALIOR)',
   NAB: 'NIRMAL AGENCIES (BILASPUR)',
 };
+
+const INVENTORY_UNITS = ['L', 'KG', 'MT', 'BAG'];
 
 function formatDate(dateString) {
   if (!dateString) return null;
@@ -76,6 +82,36 @@ function mapOrder(row) {
   };
 }
 
+function httpError(message, status = 400) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function validatePurchase(body) {
+  const quantity = Number(body.qty);
+  const price = Number(body.billingPrice);
+
+  if (
+    !body.manufacturerName?.trim() ||
+    !body.itemName?.trim() ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0 ||
+    !Number.isFinite(price) ||
+    price < 0
+  ) {
+    throw httpError('Please enter valid required fields.');
+  }
+
+  return { quantity, price };
+}
+
+function isInventoryUnit(unit) {
+  return INVENTORY_UNITS.includes(
+    String(unit || '').trim().toUpperCase()
+  );
+}
+
 // ==========================================
 // HSN CODE HELPER
 // Priority:
@@ -86,7 +122,6 @@ function mapOrder(row) {
 async function getHsnCode(run, itemName, fallback = '') {
   const enteredHsn = String(fallback || '').trim();
 
-  // Purchase Form / Existing PO HSN gets priority.
   if (enteredHsn) {
     return enteredHsn;
   }
@@ -109,18 +144,126 @@ async function getHsnCode(run, itemName, fallback = '') {
 }
 
 // ==========================================
+// INVENTORY HELPERS
+// ==========================================
+
+// Serialize stock changes for the same company/product/unit.
+async function lockInventoryBucket(run, companyCode, itemName, unit) {
+  const key = `${companyCode}|${itemName.trim().toLowerCase()}|${unit}`;
+
+  await run(
+    `
+      SELECT pg_advisory_xact_lock(
+        hashtextextended($1, 0)
+      )
+    `,
+    [key]
+  );
+}
+
+// Check physical stock after removing/replacing a purchase entry.
+// Ledger IN = positive stock.
+// Ledger OUT = negative stock.
+async function getPhysicalStock(run, companyCode, itemName, unit, excludeLedgerId = null) {
+  const rows = await run(
+    `
+      SELECT
+        COALESCE(
+          SUM(
+            CASE
+              WHEN movement = 'IN' THEN quantity
+              WHEN movement = 'OUT' THEN -quantity
+              ELSE 0
+            END
+          ),
+          0
+        ) AS physical_qty
+      FROM inventory_ledger
+      WHERE company_code = $1
+        AND LOWER(TRIM(item_name)) = LOWER(TRIM($2))
+        AND unit = $3
+        AND ($4::bigint IS NULL OR id <> $4::bigint)
+    `,
+    [companyCode, itemName, unit, excludeLedgerId]
+  );
+
+  return Number(rows[0]?.physical_qty || 0);
+}
+
+// Create or update the Purchase Stock IN ledger row.
+// Unique source index prevents duplicate Purchase entries.
+async function savePurchaseLedger(
+  run,
+  {
+    purchaseId,
+    purchaseOrderNumber,
+    companyCode,
+    itemName,
+    quantity,
+    unit,
+    orderDate,
+  }
+) {
+  if (!isInventoryUnit(unit)) {
+    return;
+  }
+
+  await run(
+    `
+      INSERT INTO inventory_ledger (
+        company_code,
+        item_name,
+        transaction_type,
+        movement,
+        quantity,
+        unit,
+        transaction_date,
+        source_type,
+        source_id,
+        rate_per_kg,
+        remarks
+      )
+      VALUES (
+        $1, $2, 'PURCHASE', 'IN', $3, $4,
+        COALESCE($5::date, CURRENT_DATE),
+        'PURCHASE', $6, NULL, $7
+      )
+      ON CONFLICT (
+        company_code,
+        source_type,
+        source_id,
+        transaction_type
+      )
+      WHERE source_id IS NOT NULL
+      DO UPDATE SET
+        item_name = EXCLUDED.item_name,
+        movement = EXCLUDED.movement,
+        quantity = EXCLUDED.quantity,
+        unit = EXCLUDED.unit,
+        transaction_date = EXCLUDED.transaction_date,
+        remarks = EXCLUDED.remarks
+    `,
+    [
+      companyCode,
+      itemName.trim(),
+      quantity,
+      String(unit).trim().toUpperCase(),
+      formatDate(orderDate),
+      String(purchaseId),
+      purchaseOrderNumber || 'Purchase Order',
+    ]
+  );
+}
+
+// ==========================================
 // GET
-// 1. Fetch all purchase orders
-// 2. Fetch HSN for Print Modal
 // ==========================================
 
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-
     const hsnForItem = searchParams.get('hsnForItem');
 
-    // HSN Auto Fetch for Print Modal
     if (hsnForItem) {
       const rows = await query({
         query: `
@@ -133,14 +276,11 @@ export async function GET(request) {
       });
 
       return NextResponse.json(
-        {
-          hsnCode: rows[0]?.hsn_code || '',
-        },
+        { hsnCode: rows[0]?.hsn_code || '' },
         { status: 200 }
       );
     }
 
-    // Normal Purchase Orders List
     const results = await query({
       query: `
         SELECT *
@@ -150,9 +290,7 @@ export async function GET(request) {
     });
 
     return NextResponse.json(
-      {
-        orders: results.map(mapOrder),
-      },
+      { orders: results.map(mapOrder) },
       { status: 200 }
     );
 
@@ -167,7 +305,7 @@ export async function GET(request) {
 }
 
 // ==========================================
-// POST - CREATE PURCHASE ORDER
+// POST - CREATE PURCHASE ORDER + STOCK IN
 // ==========================================
 
 export async function POST(request) {
@@ -197,43 +335,32 @@ export async function POST(request) {
     } = body;
 
     if (!companyCode || !COMPANIES[companyCode]) {
-      return NextResponse.json(
-        { error: 'Please select a valid company.' },
-        { status: 400 }
-      );
+      throw httpError('Please select a valid company.');
     }
 
-    const quantity = Number(qty);
-    const price = Number(billingPrice);
+    const { quantity, price } = validatePurchase(body);
 
-    if (
-      !manufacturerName?.trim() ||
-      !itemName?.trim() ||
-      !Number.isFinite(quantity) ||
-      quantity <= 0 ||
-      !Number.isFinite(price) ||
-      price < 0
-    ) {
-      return NextResponse.json(
-        { error: 'Please enter valid required fields.' },
-        { status: 400 }
-      );
-    }
-
-    const year = new Date().getFullYear();
     const companyName = COMPANIES[companyCode];
     const orderId = id || randomUUID();
+    const year = new Date().getFullYear();
+    const unit = String(qtyUnit || 'KG').trim().toUpperCase();
 
     const result = await transaction(async (run) => {
+      if (isInventoryUnit(unit)) {
+        await lockInventoryCompanies(run, [companyCode]);
+        await assertInventoryPeriodsOpen(run, [{
+          companyCode,
+          transactionDate: formatDate(orderDate),
+        }]);
+      }
 
-      // Entered HSN first, Master HSN second.
       const resolvedHsn = await getHsnCode(
         run,
         itemName.trim(),
         hsnCode
       );
 
-      // Company-wise and year-wise sequence generation.
+      // Company-wise and year-wise PO sequence.
       const sequenceRows = await run(
         `
           INSERT INTO purchase_order_sequences
@@ -294,7 +421,7 @@ export async function POST(request) {
           resolvedHsn,
           packaging || null,
           quantity,
-          qtyUnit || 'KG',
+          unit,
           Number(actualPrice) || 0,
           Number(discount) || 0,
           discountType || 'amount',
@@ -308,6 +435,17 @@ export async function POST(request) {
           formatDate(orderDate),
         ]
       );
+
+      // Purchase immediately adds stock to Inventory.
+      await savePurchaseLedger(run, {
+        purchaseId: orderId,
+        purchaseOrderNumber,
+        companyCode,
+        itemName: itemName.trim(),
+        quantity,
+        unit,
+        orderDate,
+      });
 
       return {
         purchaseOrderNumber,
@@ -329,13 +467,13 @@ export async function POST(request) {
 
     return NextResponse.json(
       { error: error.message || 'Failed to save Purchase Order.' },
-      { status: 500 }
+      { status: error.status || 500 }
     );
   }
 }
 
 // ==========================================
-// PUT - UPDATE PURCHASE ORDER
+// PUT - UPDATE PURCHASE ORDER + LEDGER
 // ==========================================
 
 export async function PUT(request) {
@@ -364,22 +502,162 @@ export async function PUT(request) {
     } = body;
 
     if (!id) {
-      return NextResponse.json(
-        { error: 'ID is required.' },
-        { status: 400 }
-      );
+      throw httpError('ID is required.');
     }
 
-    const updatedRows = await transaction(async (run) => {
+    const { quantity, price } = validatePurchase(body);
+    const unit = String(qtyUnit || 'KG').trim().toUpperCase();
 
-      // Entered HSN first, Master HSN second.
+    const result = await transaction(async (run) => {
+      // Lock the Purchase Order.
+      const existingRows = await run(
+        `
+          SELECT *
+          FROM purchase_orders
+          WHERE id = $1
+          FOR UPDATE
+        `,
+        [id]
+      );
+
+      if (!existingRows.length) {
+        return { notFound: true };
+      }
+
+      const existing = existingRows[0];
+
+      const ledgerRows = await run(
+        `
+          SELECT *
+          FROM inventory_ledger
+          WHERE source_type = 'PURCHASE'
+            AND source_id = $1
+            AND transaction_type = 'PURCHASE'
+          FOR UPDATE
+        `,
+        [String(id)]
+      );
+
+      const oldLedger = ledgerRows[0] || null;
+
+      const affectedPeriods = [];
+      const affectedCompanies = [];
+
+      if (oldLedger && isInventoryUnit(oldLedger.unit)) {
+        affectedCompanies.push(oldLedger.company_code);
+        affectedPeriods.push({
+          companyCode: oldLedger.company_code,
+          transactionDate: oldLedger.transaction_date,
+        });
+      }
+
+      if (isInventoryUnit(unit)) {
+        affectedCompanies.push(existing.company_code);
+        affectedPeriods.push({
+          companyCode: existing.company_code,
+          transactionDate: formatDate(orderDate),
+        });
+      }
+
+      await lockInventoryCompanies(run, affectedCompanies);
+      await assertInventoryPeriodsOpen(run, affectedPeriods);
+
+      // Lock old and new inventory buckets in deterministic order.
+      const buckets = [];
+
+      if (oldLedger) {
+        buckets.push({
+          companyCode: oldLedger.company_code,
+          itemName: oldLedger.item_name,
+          unit: oldLedger.unit,
+        });
+      }
+
+      if (isInventoryUnit(unit)) {
+        buckets.push({
+          companyCode: existing.company_code,
+          itemName: itemName.trim(),
+          unit,
+        });
+      }
+
+      const uniqueBuckets = [
+        ...new Map(
+          buckets.map((bucket) => [
+            `${bucket.companyCode}|${bucket.itemName.toLowerCase()}|${bucket.unit}`,
+            bucket,
+          ])
+        ).entries(),
+      ].sort(([a], [b]) => a.localeCompare(b));
+
+      for (const [, bucket] of uniqueBuckets) {
+        await lockInventoryBucket(
+          run,
+          bucket.companyCode,
+          bucket.itemName,
+          bucket.unit
+        );
+      }
+
+      // Check stock after removing the old Purchase ledger quantity.
+      if (oldLedger) {
+        const physicalWithoutOldPurchase = await getPhysicalStock(
+          run,
+          oldLedger.company_code,
+          oldLedger.item_name,
+          oldLedger.unit,
+          oldLedger.id
+        );
+
+        const replacementQuantity =
+          isInventoryUnit(unit) &&
+          existing.company_code === oldLedger.company_code &&
+          itemName.trim().toLowerCase() === oldLedger.item_name.trim().toLowerCase() &&
+          unit === oldLedger.unit
+            ? quantity
+            : 0;
+
+        if (
+          physicalWithoutOldPurchase + replacementQuantity < -0.000001
+        ) {
+          throw httpError(
+            'Purchase Order cannot be updated because its stock has already been dispatched. Physical Stock would become negative.',
+            409
+          );
+        }
+      }
+
+      // If moving stock to another product/unit is not possible,
+      // verify that the new ledger entry will not create an invalid result.
+      if (
+        isInventoryUnit(unit) &&
+        (!oldLedger ||
+          oldLedger.company_code !== existing.company_code ||
+          oldLedger.item_name.trim().toLowerCase() !== itemName.trim().toLowerCase() ||
+          oldLedger.unit !== unit)
+      ) {
+        const newBucketPhysical = await getPhysicalStock(
+          run,
+          existing.company_code,
+          itemName.trim(),
+          unit
+        );
+
+        if (newBucketPhysical < -0.000001) {
+          throw httpError(
+            'The destination Inventory bucket has invalid negative physical stock.',
+            409
+          );
+        }
+      }
+
       const resolvedHsn = await getHsnCode(
         run,
-        itemName,
+        itemName.trim(),
         hsnCode
       );
 
-      return await run(
+      const updatedRows = await run(
         `
           UPDATE purchase_orders SET
             manufacturer_name = $1,
@@ -403,16 +681,16 @@ export async function PUT(request) {
           RETURNING id
         `,
         [
-          manufacturerName,
-          itemName,
+          manufacturerName.trim(),
+          itemName.trim(),
           resolvedHsn,
           packaging || null,
-          Number(qty),
-          qtyUnit || 'KG',
+          quantity,
+          unit,
           Number(actualPrice) || 0,
           Number(discount) || 0,
           discountType || 'amount',
-          Number(billingPrice),
+          price,
           place || null,
           supplierEmail || null,
           brokerName || null,
@@ -423,9 +701,54 @@ export async function PUT(request) {
           id,
         ]
       );
+
+      // Update the existing ledger row. Do not create duplicates.
+      if (oldLedger) {
+        if (isInventoryUnit(unit)) {
+          await run(
+            `
+              UPDATE inventory_ledger
+              SET
+                item_name = $1,
+                quantity = $2,
+                unit = $3,
+                transaction_date = COALESCE($4::date, CURRENT_DATE),
+                remarks = $5
+              WHERE id = $6
+            `,
+            [
+              itemName.trim(),
+              quantity,
+              unit,
+              formatDate(orderDate),
+              existing.po_number || 'Purchase Order',
+              oldLedger.id,
+            ]
+          );
+        } else {
+          // Unsupported unit: remove the old Inventory entry.
+          await run(
+            `DELETE FROM inventory_ledger WHERE id = $1`,
+            [oldLedger.id]
+          );
+        }
+      } else if (isInventoryUnit(unit)) {
+        // Existing Purchase Order had no ledger entry.
+        await savePurchaseLedger(run, {
+          purchaseId: id,
+          purchaseOrderNumber: existing.po_number,
+          companyCode: existing.company_code,
+          itemName: itemName.trim(),
+          quantity,
+          unit,
+          orderDate,
+        });
+      }
+
+      return { updated: updatedRows.length > 0 };
     });
 
-    if (!updatedRows.length) {
+    if (result.notFound) {
       return NextResponse.json(
         { error: 'Purchase Order not found.' },
         { status: 404 }
@@ -433,7 +756,7 @@ export async function PUT(request) {
     }
 
     return NextResponse.json(
-      { message: 'Purchase Order updated successfully' },
+      { message: 'Purchase Order and Inventory updated successfully.' },
       { status: 200 }
     );
 
@@ -441,14 +764,15 @@ export async function PUT(request) {
     console.error('PUT Purchase Order Error:', error);
 
     return NextResponse.json(
-      { error: error.message },
-      { status: 500 }
+      { error: error.message || 'Failed to update Purchase Order.' },
+      { status: error.status || 500 }
     );
   }
 }
 
 // ==========================================
 // PATCH - SAVE PRINT DETAILS
+// No Inventory effect
 // ==========================================
 
 export async function PATCH(request) {
@@ -464,10 +788,7 @@ export async function PATCH(request) {
     } = body;
 
     if (!id) {
-      return NextResponse.json(
-        { error: 'Purchase Order ID is required.' },
-        { status: 400 }
-      );
+      throw httpError('Purchase Order ID is required.');
     }
 
     const rate = Number(gstRate);
@@ -480,9 +801,8 @@ export async function PATCH(request) {
       rate < 0 ||
       rate > 100
     ) {
-      return NextResponse.json(
-        { error: 'Please enter a valid GST rate between 0 and 100.' },
-        { status: 400 }
+      throw httpError(
+        'Please enter a valid GST rate between 0 and 100.'
       );
     }
 
@@ -515,8 +835,6 @@ export async function PATCH(request) {
     const grandTotal = roundMoney(subtotal + gstAmount);
 
     const updatedRows = await transaction(async (run) => {
-
-      // Existing PO HSN first, Master HSN second.
       const resolvedHsn = await getHsnCode(
         run,
         rows[0].item_name,
@@ -566,13 +884,13 @@ export async function PATCH(request) {
 
     return NextResponse.json(
       { error: error.message || 'Failed to save print details.' },
-      { status: 500 }
+      { status: error.status || 500 }
     );
   }
 }
 
 // ==========================================
-// DELETE - PURCHASE ORDER
+// DELETE - PURCHASE ORDER + STOCK REVERSAL
 // ==========================================
 
 export async function DELETE(request) {
@@ -581,22 +899,91 @@ export async function DELETE(request) {
     const id = searchParams.get('id');
 
     if (!id) {
-      return NextResponse.json(
-        { error: 'ID is required' },
-        { status: 400 }
-      );
+      throw httpError('ID is required.');
     }
 
-    const deletedRows = await query({
-      query: `
-        DELETE FROM purchase_orders
-        WHERE id = ?
-        RETURNING id
-      `,
-      values: [id],
+    const result = await transaction(async (run) => {
+      // Lock the Purchase Order.
+      const purchaseRows = await run(
+        `
+          SELECT *
+          FROM purchase_orders
+          WHERE id = $1
+          FOR UPDATE
+        `,
+        [id]
+      );
+
+      if (!purchaseRows.length) {
+        return { notFound: true };
+      }
+
+      const purchase = purchaseRows[0];
+
+      // Find and lock its exact Inventory ledger entry.
+      const ledgerRows = await run(
+        `
+          SELECT *
+          FROM inventory_ledger
+          WHERE source_type = 'PURCHASE'
+            AND source_id = $1
+            AND transaction_type = 'PURCHASE'
+          FOR UPDATE
+        `,
+        [String(id)]
+      );
+
+      const ledger = ledgerRows[0] || null;
+
+      if (ledger && isInventoryUnit(ledger.unit)) {
+        await lockInventoryCompanies(run, [ledger.company_code]);
+        await assertInventoryPeriodsOpen(run, [{
+          companyCode: ledger.company_code,
+          transactionDate: ledger.transaction_date,
+        }]);
+
+        await lockInventoryBucket(
+          run,
+          ledger.company_code,
+          ledger.item_name,
+          ledger.unit
+        );
+
+        // Check physical stock after removing this Purchase.
+        const physicalWithoutPurchase = await getPhysicalStock(
+          run,
+          ledger.company_code,
+          ledger.item_name,
+          ledger.unit,
+          ledger.id
+        );
+
+        if (physicalWithoutPurchase < -0.000001) {
+          throw httpError(
+            'This Purchase Order cannot be deleted because some of its stock has already been dispatched. Deleting it would make Physical Stock negative.',
+            409
+          );
+        }
+
+        await run(
+          `DELETE FROM inventory_ledger WHERE id = $1`,
+          [ledger.id]
+        );
+      }
+
+      const deletedRows = await run(
+        `
+          DELETE FROM purchase_orders
+          WHERE id = $1
+          RETURNING id
+        `,
+        [id]
+      );
+
+      return { deleted: deletedRows.length > 0 };
     });
 
-    if (!deletedRows.length) {
+    if (result.notFound) {
       return NextResponse.json(
         { error: 'Purchase Order not found.' },
         { status: 404 }
@@ -604,7 +991,7 @@ export async function DELETE(request) {
     }
 
     return NextResponse.json(
-      { message: 'Purchase Order deleted' },
+      { message: 'Purchase Order and its Inventory entry deleted successfully.' },
       { status: 200 }
     );
 
@@ -612,8 +999,8 @@ export async function DELETE(request) {
     console.error('DELETE Purchase Order Error:', error);
 
     return NextResponse.json(
-      { error: error.message },
-      { status: 500 }
+      { error: error.message || 'Failed to delete Purchase Order.' },
+      { status: error.status || 500 }
     );
   }
 }

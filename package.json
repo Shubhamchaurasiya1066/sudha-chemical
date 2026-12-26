@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "migrate:dispatch-order": "node scripts/migrate-dispatch-order.mjs"
+    "migrate:dispatch-order": "node scripts/migrate-dispatch-order.mjs",
+    "migrate:sales-order-customer-fields": "node scripts/migrate-sales-order-customer-fields.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
