@@ -48,7 +48,7 @@ export default function ClientsGrid() {
             </h2>
 
             <p className="mt-5 max-w-2xl leading-8 text-slate-400">
-              Organizations included in the company's supplied
+              Organizations included in the company&apos;s supplied
               government-sector service history.
             </p>
           </div>
@@ -169,7 +169,7 @@ export default function ClientsGrid() {
 
         <p className="mt-9 text-center text-xs leading-6 text-slate-500">
           Organization names are provided for reference to
-          the company's stated supply history. Their inclusion
+          the company&apos;s stated supply history. Their inclusion
           does not imply endorsement or a current contract.
         </p>
       </div>

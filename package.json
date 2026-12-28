@@ -6,9 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node --test",
     "lint": "eslint",
     "migrate:dispatch-order": "node scripts/migrate-dispatch-order.mjs",
-    "migrate:sales-order-customer-fields": "node scripts/migrate-sales-order-customer-fields.mjs"
+    "migrate:sales-order-customer-fields": "node scripts/migrate-sales-order-customer-fields.mjs",
+    "migrate:freight-list-filled-by": "node scripts/migrate-freight-list-filled-by.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

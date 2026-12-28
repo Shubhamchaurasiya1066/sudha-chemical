@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -162,31 +162,59 @@ export default function DispatchOrderPage() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [orders, setOrders] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [linkedSale, setLinkedSale] = useState(null);
   const [salesOrders, setSalesOrders] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const ordersRequestRef = useRef(null);
 
-  async function fetchOrders() {
+  const fetchOrders = useCallback(async () => {
+    ordersRequestRef.current?.abort();
+    const controller = new AbortController();
+    ordersRequestRef.current = controller;
+    setIsReady(false);
+
     try {
-      const res = await fetch("/api/dispatch-order");
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      const res = await fetch(`/api/dispatch-order?${params}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       const data = await res.json();
 
-      if (data.success && Array.isArray(data.orders)) {
-        setOrders(data.orders);
+      if (!res.ok || !data.success || !Array.isArray(data.orders)) {
+        throw new Error(data.message || "Unable to load dispatch orders.");
       }
+      const metadata = data.pagination || {};
+      setOrders(data.orders);
+      setTotalRecords(Number(metadata.totalRecords) || 0);
+      setTotalPages(Number(metadata.totalPages) || 0);
+      if (metadata.page && metadata.page !== page) setPage(metadata.page);
     } catch (err) {
-      console.error("Failed to fetch dispatch orders", err);
+      if (err.name !== "AbortError") {
+        console.error("Failed to fetch dispatch orders", err);
+      }
     } finally {
-      setIsReady(true);
+      if (!controller.signal.aborted) setIsReady(true);
     }
-  }
+  }, [page, pageSize]);
 
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     fetchOrders();
+    return () => ordersRequestRef.current?.abort();
+  }, [fetchOrders]);
 
+  useEffect(() => {
     const salesOrderId = new URLSearchParams(
       window.location.search
     ).get("salesOrderId");
@@ -199,8 +227,10 @@ export default function DispatchOrderPage() {
       const res = await fetch("/api/sales-orders");
       const data = await res.json();
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Unable to load Sales Orders.");
+      if (!res.ok || !Array.isArray(data.orders)) {
+        throw new Error(
+          data.error || data.message || "Unable to load Sales Orders."
+        );
       }
 
       const list = Array.isArray(data.orders) ? data.orders : [];
@@ -1292,6 +1322,46 @@ export default function DispatchOrderPage() {
             <p className="mt-1 text-sm text-slate-500">
               History of all dispatched orders.
             </p>
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                <span><strong>{totalRecords}</strong> matching records</span>
+                <label htmlFor="dispatch-page-size" className="font-semibold">Rows per page</label>
+                <select
+                  id="dispatch-page-size"
+                  value={pageSize}
+                  disabled={!isReady}
+                  onChange={(event) => {
+                    setIsReady(false);
+                    setPage(1);
+                    setPageSize(Number(event.target.value));
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500 disabled:opacity-50"
+                >
+                  {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={!isReady || page <= 1}
+                  onClick={() => { setIsReady(false); setPage((current) => Math.max(1, current - 1)); }}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="min-w-24 text-center text-sm font-semibold text-slate-600" aria-live="polite">
+                  Page {page} of {Math.max(totalPages, 1)}
+                </span>
+                <button
+                  type="button"
+                  disabled={!isReady || totalPages === 0 || page >= totalPages}
+                  onClick={() => { setIsReady(false); setPage((current) => current + 1); }}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
 
           {!isReady ? (

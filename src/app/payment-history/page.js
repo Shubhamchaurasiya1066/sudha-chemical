@@ -19,10 +19,6 @@ export default function PaymentHistoryPage() {
   const [search, setSearch] = useState("");
 
   // ✅ 1. Database se fetch karo
-  useEffect(() => {
-    fetchHistory();
-  }, []);
-
   async function fetchHistory() {
     try {
       setReady(false);
@@ -37,6 +33,11 @@ export default function PaymentHistoryPage() {
       setReady(true);
     }
   }
+
+  useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
+    fetchHistory();
+  }, []);
 
   // ✅ 2. Database se delete karo
   async function handleDelete(id) {

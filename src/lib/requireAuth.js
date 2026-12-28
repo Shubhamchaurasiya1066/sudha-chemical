@@ -26,7 +26,8 @@ export async function getAuthenticatedUser() {
         username,
         role,
         can_manage_employees,
-        can_manage_salary_slips
+        can_manage_salary_slips,
+        can_manage_freights
       FROM users
       WHERE id = ?
       LIMIT 1
@@ -58,7 +59,10 @@ export async function getAuthenticatedUser() {
         isAdmin || user.can_manage_employees === true,
 
       can_manage_salary_slips:
-        isAdmin || user.can_manage_salary_slips === true
+        isAdmin || user.can_manage_salary_slips === true,
+
+      can_manage_freights:
+        isAdmin || user.can_manage_freights === true
     }
   };
 }
@@ -111,7 +115,8 @@ export async function requirePermission(permission) {
 
   const validPermissions = [
     'can_manage_employees',
-    'can_manage_salary_slips'
+    'can_manage_salary_slips',
+    'can_manage_freights'
   ];
 
   if (!validPermissions.includes(permission)) {

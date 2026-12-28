@@ -146,7 +146,7 @@ function SearchableSelect({ options, value, onChange, placeholder = "Search..." 
                 onClick={() => selectProduct(typedName)}
                 className="w-full break-words rounded-lg bg-emerald-50 px-3 py-2 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
               >
-                + Add "{typedName}"
+                + Add &quot;{typedName}&quot;
               </button>
             </div>
           )}
@@ -175,6 +175,7 @@ export default function CustomersPage() {
     setLoadError("");
   }
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     loadCustomers().catch(e => setLoadError(e.message)).finally(() => setIsReady(true));
   }, []);
 

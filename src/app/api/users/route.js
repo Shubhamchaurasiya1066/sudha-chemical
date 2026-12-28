@@ -36,7 +36,7 @@ export async function GET() {
 
     const users = await query({
       query: `
-        SELECT id, username, name, role, created_at
+        SELECT id, username, name, role, can_manage_freights, created_at
         FROM users
         ORDER BY created_at DESC
       `
@@ -129,7 +129,48 @@ export async function POST(request) {
   }
 }
 
-// 3. PUT: Only Admin can reset passwords
+// 3. PATCH: Admin manages the Freight List permission for staff accounts.
+export async function PATCH(request) {
+  try {
+    const { error } = await requireAuth(['admin']);
+    if (error) return error;
+
+    const originError = verifyOrigin(request);
+    if (originError) return originError;
+
+    const body = await request.json();
+    const id = validId(body?.id);
+    if (!id || typeof body?.canManageFreights !== 'boolean') {
+      return invalid('Valid user ID and Freight List access value required');
+    }
+
+    const result = await query({
+      query: `
+        UPDATE users
+        SET can_manage_freights = ?
+        WHERE id = ? AND role = 'staff'
+        RETURNING id, can_manage_freights
+      `,
+      values: [body.canManageFreights, id]
+    });
+
+    if (!result.length) {
+      return NextResponse.json(
+        { success: false, message: 'Staff user not found.' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      user: result[0]
+    });
+  } catch (error) {
+    return apiError(error);
+  }
+}
+
+// 4. PUT: Only Admin can reset passwords
 export async function PUT(request) {
   try {
     const { user, error } = await requireAuth(['admin']);
@@ -193,7 +234,7 @@ export async function PUT(request) {
   }
 }
 
-// 4. DELETE: Only Admin can delete users
+// 5. DELETE: Only Admin can delete users
 export async function DELETE(request) {
   try {
     const { user: currentUser, error } =

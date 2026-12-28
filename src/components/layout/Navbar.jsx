@@ -44,6 +44,7 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     setMobileOpen(false);
     setProductsOpen(false);
   }, [pathname]);

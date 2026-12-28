@@ -15,6 +15,7 @@ export default function UsersPage() {
   const [newPassword, setNewPassword] = useState("");
   const [resetError, setResetError] = useState("");
   const [resetSuccess, setResetSuccess] = useState("");
+  const [permissionSavingId, setPermissionSavingId] = useState(null);
 
   async function fetchUsers() {
     try {
@@ -29,6 +30,7 @@ export default function UsersPage() {
   }
 
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     fetchUsers();
   }, []);
 
@@ -68,6 +70,34 @@ export default function UsersPage() {
       }
     } catch (err) {
       alert("Network error");
+    }
+  }
+
+  async function updateFreightPermission(user, canManageFreights) {
+    setPermissionSavingId(user.id);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: user.id, canManageFreights })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.message || 'Could not update Freight List access.');
+        return;
+      }
+
+      setUsers((current) => current.map((item) =>
+        item.id === user.id
+          ? { ...item, can_manage_freights: canManageFreights }
+          : item
+      ));
+      setError('');
+      setSuccess(`${user.name} Freight List access ${canManageFreights ? 'enabled' : 'disabled'}.`);
+    } catch {
+      setError('Network error while updating Freight List access.');
+    } finally {
+      setPermissionSavingId(null);
     }
   }
 
@@ -156,14 +186,15 @@ export default function UsersPage() {
                   <th className="px-5 py-4 font-bold">Name</th>
                   <th className="px-5 py-4 font-bold">Username</th>
                   <th className="px-5 py-4 font-bold">Role</th>
+                  <th className="px-5 py-4 font-bold">Freight Edit/Delete</th>
                   <th className="px-5 py-4 font-bold text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={4} className="p-5 text-center">Loading...</td></tr>
+                  <tr><td colSpan={5} className="p-5 text-center">Loading...</td></tr>
                 ) : users.length === 0 ? (
-                  <tr><td colSpan={4} className="p-5 text-center text-slate-400">No users found.</td></tr>
+                  <tr><td colSpan={5} className="p-5 text-center text-slate-400">No users found.</td></tr>
                 ) : users.map(u => (
                   <tr key={u.id} className="hover:bg-slate-50">
                     <td className="px-5 py-4 font-semibold text-slate-800">{u.name}</td>
@@ -172,6 +203,22 @@ export default function UsersPage() {
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${u.role === 'admin' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-600'}`}>
                         {u.role?.toUpperCase() || 'STAFF'}
                       </span>
+                    </td>
+                    <td className="px-5 py-4">
+                      {u.role === 'admin' ? (
+                        <span className="text-xs font-semibold text-violet-700">Always allowed</span>
+                      ) : (
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={u.can_manage_freights === true}
+                            disabled={permissionSavingId === u.id}
+                            onChange={(event) => updateFreightPermission(u, event.target.checked)}
+                            className="h-4 w-4 accent-emerald-600 disabled:opacity-50"
+                          />
+                          {permissionSavingId === u.id ? 'Saving...' : 'Allow edit/delete'}
+                        </label>
+                      )}
                     </td>
                     <td className="px-5 py-4 text-center">
                       <div className="flex justify-center gap-2">

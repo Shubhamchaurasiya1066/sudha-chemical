@@ -1,5 +1,10 @@
-import { query } from '@/lib/db';
+import { query, transaction } from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/requireAuth';
+import {
+  normalizeInventoryUnit,
+  remainingReservationQty,
+} from '@/lib/inventory-validation.mjs';
 
 const COMPANIES = {
   SCC: 'SUDHA CHEMICAL COMPANY',
@@ -43,6 +48,9 @@ function validNumber(value, minimum = 0) {
 // --------------------------------------------------
 export async function GET() {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const results = await query({
       query: `
         SELECT
@@ -66,7 +74,7 @@ export async function GET() {
     const orders = results.map((row) => {
       const orderedQty = Number(row.qty) || 0;
       const dispatchedQty = Number(row.dispatched_qty) || 0;
-      const remainingQty = Math.max(orderedQty - dispatchedQty, 0);
+      const remainingQty = remainingReservationQty(orderedQty, dispatchedQty);
 
       return {
         id: row.id,
@@ -125,7 +133,7 @@ export async function GET() {
     console.error('Sales Orders GET Error:', error);
 
     return NextResponse.json(
-      { error: error.message },
+      { error: 'Failed to fetch Sales Orders.' },
       { status: 500 }
     );
   }
@@ -136,6 +144,9 @@ export async function GET() {
 // --------------------------------------------------
 export async function POST(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const body = await request.json();
 
     const {
@@ -189,6 +200,10 @@ export async function POST(request) {
       );
     }
 
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(orderDate || '')) || Number.isNaN(Date.parse(`${orderDate}T00:00:00Z`))) {
+      return NextResponse.json({ error: 'Please enter a valid order date.' }, { status: 400 });
+    }
+
     if (!itemName || !String(itemName).trim()) {
       return NextResponse.json(
         { error: 'Item Name is required.' },
@@ -217,8 +232,10 @@ export async function POST(request) {
       );
     }
 
-    await query({
-      query: `
+    const unit = normalizeInventoryUnit(qtyUnit);
+
+    await transaction(async (run) => {
+      await run(`
         INSERT INTO sales_orders (
           id,
           order_number,
@@ -249,10 +266,10 @@ export async function POST(request) {
           status
         )
         VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+          $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
         )
-      `,
-      values: [
+      `, [
         id,
         orderNumber,
         companyCode,
@@ -267,7 +284,7 @@ export async function POST(request) {
         shippingAddress || null,
         String(itemName).trim(),
         Number(qty),
-        qtyUnit || 'KG',
+        unit,
         Number(rate),
         Number(freight || 0),
         exFor || null,
@@ -280,7 +297,7 @@ export async function POST(request) {
         filledBy || null,
         orderDate || null,
         'Pending',
-      ],
+      ]);
     });
 
     return NextResponse.json(
@@ -296,8 +313,12 @@ export async function POST(request) {
     console.error('Sales Orders POST Error:', error);
 
     return NextResponse.json(
-      { error: error.message },
-      { status: 500 }
+      {
+        error: error.status && error.status < 500
+          ? error.message
+          : 'Failed to save Sales Order.',
+      },
+      { status: error.status || 500 }
     );
   }
 }
@@ -307,6 +328,9 @@ export async function POST(request) {
 // --------------------------------------------------
 export async function PUT(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const body = await request.json();
 
     const {
@@ -333,6 +357,7 @@ export async function PUT(request) {
       brokerContactNumber,
       brokerEmailId,
       filledBy,
+      orderDate,
     } = body;
 
     if (!id) {
@@ -350,6 +375,12 @@ export async function PUT(request) {
         { status: 400 }
       );
     }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(orderDate || '')) || Number.isNaN(Date.parse(`${orderDate}T00:00:00Z`))) {
+      return NextResponse.json({ error: 'Please enter a valid order date.' }, { status: 400 });
+    }
+
+    const unit = normalizeInventoryUnit(qtyUnit);
 
     if (!itemName || !String(itemName).trim()) {
       return NextResponse.json(
@@ -379,87 +410,71 @@ export async function PUT(request) {
       );
     }
 
-    const existing = await query({
-      query: `
-        SELECT
-          s.*,
-          COALESCE(SUM(d.qty), 0) AS dispatched_qty
-        FROM sales_orders s
-        LEFT JOIN dispatch_orders d
-          ON d.sales_order_id = s.id
-        WHERE s.id = ?
-        GROUP BY s.id
-      `,
-      values: [id],
-    });
-
-    const current = existing[0];
-
-    if (!current) {
-      return NextResponse.json(
-        { error: 'Sales Order not found.' },
-        { status: 404 }
+    const result = await transaction(async (run) => {
+      const existing = await run(
+        `SELECT * FROM sales_orders WHERE id = $1 FOR UPDATE`,
+        [id]
       );
-    }
 
-    const dispatchedQty = Number(current.dispatched_qty) || 0;
+      const current = existing[0];
+      if (!current) return { notFound: true };
 
-    if (Number(qty) < dispatchedQty) {
-      return NextResponse.json(
-        {
-          error: `Quantity cannot be less than already dispatched quantity (${dispatchedQty} ${current.qty_unit}).`,
-        },
-        { status: 400 }
+      const dispatchedRows = await run(
+        `SELECT COALESCE(SUM(qty), 0) AS dispatched_qty
+         FROM dispatch_orders
+         WHERE sales_order_id = $1`,
+        [id]
       );
-    }
+      const dispatchedQty = Number(dispatchedRows[0]?.dispatched_qty) || 0;
 
-    const companyChanged = companyCode !== current.company_code;
+      if (Number(qty) < dispatchedQty) {
+        return {
+          quantityConflict: true,
+          dispatchedQty,
+          currentUnit: current.qty_unit,
+        };
+      }
 
-    const stockDetailsChanged =
-      String(itemName).trim() !== current.item_name ||
-      qtyUnit !== current.qty_unit ||
-      manufacturerName !== current.manufacturer_name ||
-      place !== current.place;
+      const companyChanged = companyCode !== current.company_code;
+      const stockDetailsChanged =
+        String(itemName).trim() !== current.item_name ||
+        unit !== String(current.qty_unit || '').trim().toUpperCase() ||
+        manufacturerName !== current.manufacturer_name ||
+        place !== current.place;
 
-    if (dispatchedQty > 0 && (companyChanged || stockDetailsChanged)) {
-      return NextResponse.json(
-        {
-          error: 'Company, item, unit, manufacturer and destination cannot change after dispatch has started.',
-        },
-        { status: 400 }
-      );
-    }
+      if (dispatchedQty > 0 && (companyChanged || stockDetailsChanged)) {
+        return { stockDetailsConflict: true };
+      }
 
-    await query({
-      query: `
+      await run(`
         UPDATE sales_orders
         SET
-          company_code = ?,
-          company_name = ?,
-          manufacturer_name = ?,
-          place = ?,
-          customer_name = ?,
-          customer_address = ?,
-          customer_number = ?,
-          customer_email = ?,
-          purchase_number = ?,
-          shipping_address = ?,
-          item_name = ?,
-          qty = ?,
-          qty_unit = ?,
-          rate = ?,
-          freight = ?,
-          ex_for = ?,
-          payment_terms = ?,
-          gst_extra = ?,
-          other_person_name = ?,
-          broker_name = ?,
-          broker_contact = ?,
-          broker_email = ?,
-          filled_by = ?
-        WHERE id = ?
-      `,
-      values: [
+          company_code = $1,
+          company_name = $2,
+          manufacturer_name = $3,
+          place = $4,
+          customer_name = $5,
+          customer_address = $6,
+          customer_number = $7,
+          customer_email = $8,
+          purchase_number = $9,
+          shipping_address = $10,
+          item_name = $11,
+          qty = $12,
+          qty_unit = $13,
+          rate = $14,
+          freight = $15,
+          ex_for = $16,
+          payment_terms = $17,
+          gst_extra = $18,
+          other_person_name = $19,
+          broker_name = $20,
+          broker_contact = $21,
+          broker_email = $22,
+          filled_by = $23,
+          order_date = $24
+        WHERE id = $25
+      `, [
         companyCode,
         getCompanyName(companyCode),
         manufacturerName || null,
@@ -472,7 +487,7 @@ export async function PUT(request) {
         shippingAddress || null,
         String(itemName).trim(),
         Number(qty),
-        qtyUnit || 'KG',
+        unit,
         Number(rate),
         Number(freight || 0),
         exFor || null,
@@ -483,9 +498,37 @@ export async function PUT(request) {
         brokerContactNumber || null,
         brokerEmailId || null,
         filledBy || null,
+        orderDate,
         id,
-      ],
+      ]);
+
+      return { updated: true };
     });
+
+    if (result.notFound) {
+      return NextResponse.json(
+        { error: 'Sales Order not found.' },
+        { status: 404 }
+      );
+    }
+
+    if (result.quantityConflict) {
+      return NextResponse.json(
+        {
+          error: `Quantity cannot be less than already dispatched quantity (${result.dispatchedQty} ${result.currentUnit}).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (result.stockDetailsConflict) {
+      return NextResponse.json(
+        {
+          error: 'Company, item, unit, manufacturer and destination cannot change after dispatch has started.',
+        },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json(
       {
@@ -499,8 +542,12 @@ export async function PUT(request) {
     console.error('Sales Orders PUT Error:', error);
 
     return NextResponse.json(
-      { error: error.message },
-      { status: 500 }
+      {
+        error: error.status && error.status < 500
+          ? error.message
+          : 'Failed to update Sales Order.',
+      },
+      { status: error.status || 500 }
     );
   }
 }
@@ -510,6 +557,9 @@ export async function PUT(request) {
 // --------------------------------------------------
 export async function DELETE(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -520,16 +570,36 @@ export async function DELETE(request) {
       );
     }
 
-    const linkedDispatches = await query({
-      query: `
-        SELECT COUNT(*) AS count
-        FROM dispatch_orders
-        WHERE sales_order_id = ?
-      `,
-      values: [id],
+    const result = await transaction(async (run) => {
+      const existing = await run(
+        `SELECT id FROM sales_orders WHERE id = $1 FOR UPDATE`,
+        [id]
+      );
+
+      if (!existing.length) return { notFound: true };
+
+      const linkedDispatches = await run(
+        `SELECT
+           COUNT(*) AS count,
+           COALESCE(SUM(qty), 0) AS dispatched_qty
+         FROM dispatch_orders
+         WHERE sales_order_id = $1`,
+        [id]
+      );
+
+      if (Number(linkedDispatches[0]?.count) > 0) {
+        return { hasDispatches: true };
+      }
+
+      const deletedRows = await run(
+        `DELETE FROM sales_orders WHERE id = $1 RETURNING id`,
+        [id]
+      );
+
+      return { deleted: deletedRows.length > 0 };
     });
 
-    if (Number(linkedDispatches[0]?.count) > 0) {
+    if (result.hasDispatches) {
       return NextResponse.json(
         {
           error: 'This Sales Order has dispatch records and cannot be deleted.',
@@ -538,16 +608,7 @@ export async function DELETE(request) {
       );
     }
 
-    const result = await query({
-      query: `
-        DELETE FROM sales_orders
-        WHERE id = ?
-        RETURNING id
-      `,
-      values: [id],
-    });
-
-    if (!result.length) {
+    if (result.notFound || !result.deleted) {
       return NextResponse.json(
         { error: 'Sales Order not found.' },
         { status: 404 }
@@ -565,7 +626,7 @@ export async function DELETE(request) {
     console.error('Sales Orders DELETE Error:', error);
 
     return NextResponse.json(
-      { error: error.message },
+      { error: 'Failed to delete Sales Order.' },
       { status: 500 }
     );
   }

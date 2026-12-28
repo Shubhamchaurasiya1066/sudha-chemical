@@ -7,9 +7,7 @@ import {
 import { requireAuth } from '@/lib/requireAuth';
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-
-const COMPANIES = ['SCC', 'SCP', 'NAG', 'NAB'];
-const UNITS = ['L', 'KG', 'MT', 'BAG'];
+import { validateAdjustmentPayload } from '@/lib/inventory-validation.mjs';
 
 export async function GET() {
   try {
@@ -58,63 +56,19 @@ export async function POST(request) {
 
     const body = await request.json();
 
+    const validation = validateAdjustmentPayload(body);
+    if (validation.error) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
     const {
-      company_code,
-      item_name,
-      adjustment_type,
-      quantity,
+      companyCode: company_code,
+      itemName: normalizedItemName,
+      adjustmentType: adjustment_type,
+      quantity: qty,
       unit,
-      transaction_date,
-      remarks
-    } = body;
-
-    const qty = Number(quantity);
-
-    if (!COMPANIES.includes(company_code)) {
-      return NextResponse.json(
-        { error: 'Invalid company' },
-        { status: 400 }
-      );
-    }
-
-    if (!item_name || !String(item_name).trim()) {
-      return NextResponse.json(
-        { error: 'Product name is required' },
-        { status: 400 }
-      );
-    }
-
-    if (!['IN', 'OUT'].includes(adjustment_type)) {
-      return NextResponse.json(
-        { error: 'Adjustment type must be IN or OUT' },
-        { status: 400 }
-      );
-    }
-
-    if (!Number.isFinite(qty) || qty <= 0) {
-      return NextResponse.json(
-        { error: 'Quantity must be greater than zero' },
-        { status: 400 }
-      );
-    }
-
-    if (!UNITS.includes(unit)) {
-      return NextResponse.json(
-        { error: 'Invalid unit' },
-        { status: 400 }
-      );
-    }
-
-    if (
-      !transaction_date ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(transaction_date) ||
-      Number.isNaN(Date.parse(`${transaction_date}T00:00:00`))
-    ) {
-      return NextResponse.json(
-        { error: 'Valid transaction date is required' },
-        { status: 400 }
-      );
-    }
+      transactionDate: transaction_date,
+      remarks,
+    } = validation.value;
 
     const transaction_type =
       adjustment_type === 'IN' ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT';
@@ -150,7 +104,7 @@ export async function POST(request) {
         `,
         [
           company_code,
-          String(item_name).trim(),
+          normalizedItemName,
           transaction_type,
           adjustment_type,
           qty,
@@ -172,7 +126,10 @@ export async function POST(request) {
     console.error('Adjustment POST Error:', error);
 
     return NextResponse.json(
-      { error: 'Failed to save stock adjustment', details: error.message },
+      {
+        error: 'Failed to save stock adjustment',
+        details: error.code ? 'Database operation failed.' : error.message,
+      },
       { status: error.status || 500 }
     );
   }

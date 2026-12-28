@@ -92,7 +92,8 @@ export async function GET() {
               ) AS physical_qty
 
             FROM inventory_ledger
-            WHERE unit IN ('L', 'KG', 'MT', 'BAG')
+            WHERE company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
+              AND unit IN ('L', 'KG', 'MT', 'BAG')
             GROUP BY company_code, item_name, unit
           ),
 
@@ -245,7 +246,7 @@ export async function GET() {
     console.error('Inventory API error:', error);
 
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
+      { error: 'Internal server error' },
       { status: 500 }
     );
   }

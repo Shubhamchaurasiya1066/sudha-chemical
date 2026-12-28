@@ -3,9 +3,15 @@ import { query, transaction } from '@/lib/db';
 import {
   assertInventoryPeriodsOpen,
   lockInventoryCompanies,
+  lockInventoryBuckets,
+  assertInventoryBucketSnapshot,
 } from '@/lib/inventory-period-lock';
 import { requireAuth } from '@/lib/requireAuth';
 import { NextResponse } from 'next/server';
+import {
+  normalizeInventoryUnit,
+  normalizeInventoryDate,
+} from '@/lib/inventory-validation.mjs';
 
 const COMPANIES = {
   SCC: 'SUDHA CHEMICAL COMPANY',
@@ -14,7 +20,9 @@ const COMPANIES = {
   NAB: 'M/S NIRMAL AGENCIES (BILASPUR)',
 };
 
-const VALID_UNITS = ['L', 'KG', 'MT', 'BAG'];
+function normalizeOpeningDate(value) {
+  return normalizeInventoryDate(value, 'Please provide a valid opening date.');
+}
 
 function errorResponse(message, status = 400) {
   return NextResponse.json({ success: false, error: message }, { status });
@@ -23,9 +31,9 @@ function errorResponse(message, status = 400) {
 function validatePayload(body) {
   const companyCode = String(body.companyCode || '').trim().toUpperCase();
   const itemName = String(body.itemName || '').trim();
-  const unit = String(body.unit || '').trim().toUpperCase();
+  const unit = normalizeInventoryUnit(body.unit);
   const quantity = Number(body.quantity);
-  const openingDate = String(body.openingDate || '').trim();
+  const openingDate = normalizeOpeningDate(body.openingDate);
 
   if (!COMPANIES[companyCode]) {
     throw new Error('Please select a valid company.');
@@ -35,16 +43,8 @@ function validatePayload(body) {
     throw new Error('Product name is required.');
   }
 
-  if (!VALID_UNITS.includes(unit)) {
-    throw new Error('Unit must be L, KG, MT or BAG.');
-  }
-
   if (!Number.isFinite(quantity) || quantity < 0) {
     throw new Error('Opening quantity must be zero or greater.');
-  }
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate)) {
-    throw new Error('Please provide a valid opening date.');
   }
 
   return {
@@ -54,62 +54,6 @@ function validatePayload(body) {
     quantity,
     openingDate,
   };
-}
-
-async function lockBucket(run, companyCode, itemName, unit) {
-  const lockKey = `${companyCode}|${itemName}|${unit}`;
-
-  await run(
-    `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-    [lockKey]
-  );
-}
-
-async function lockBuckets(run, buckets) {
-  const uniqueBuckets = [
-    ...new Map(
-      buckets.map((b) => [
-        `${b.companyCode}|${b.itemName}|${b.unit}`,
-        b,
-      ])
-    ).values(),
-  ].sort((a, b) =>
-    `${a.companyCode}|${a.itemName}|${a.unit}`.localeCompare(
-      `${b.companyCode}|${b.itemName}|${b.unit}`
-    )
-  );
-
-  for (const bucket of uniqueBuckets) {
-    await lockBucket(
-      run,
-      bucket.companyCode,
-      bucket.itemName,
-      bucket.unit
-    );
-  }
-}
-
-async function getPhysicalStock(run, companyCode, itemName, unit) {
-  const rows = await run(
-    `
-      SELECT COALESCE(
-        SUM(
-          CASE
-            WHEN movement = 'IN' THEN quantity
-            WHEN movement = 'OUT' THEN -quantity
-            ELSE 0
-          END
-        ), 0
-      ) AS physical_qty
-      FROM inventory_ledger
-      WHERE company_code = $1
-        AND item_name = $2
-        AND unit = $3
-    `,
-    [companyCode, itemName, unit]
-  );
-
-  return Number(rows[0]?.physical_qty || 0);
 }
 
 async function saveOpeningLedger(run, opening) {
@@ -252,30 +196,11 @@ export async function POST(request) {
 
     const result = await transaction(async (run) => {
       await lockInventoryCompanies(run, [opening.companyCode]);
+      await lockInventoryBuckets(run, [opening]);
       await assertInventoryPeriodsOpen(run, [{
         companyCode: opening.companyCode,
         transactionDate: opening.openingDate,
       }]);
-
-      await lockBucket(
-        run,
-        opening.companyCode,
-        opening.itemName,
-        opening.unit
-      );
-
-      const currentPhysical = await getPhysicalStock(
-        run,
-        opening.companyCode,
-        opening.itemName,
-        opening.unit
-      );
-
-      if (currentPhysical < 0) {
-        throw new Error(
-          'Current physical stock is already negative. Please correct it before adding opening balance.'
-        );
-      }
 
       const rows = await run(
         `
@@ -323,12 +248,12 @@ export async function POST(request) {
       );
     }
 
-    if (error.message?.includes('Current physical stock')) {
-      return errorResponse(error.message, 409);
-    }
-
     if (error.status) {
       return errorResponse(error.message, error.status);
+    }
+
+    if (error.code) {
+      return errorResponse('Unable to add opening balance.', 500);
     }
 
     return errorResponse(
@@ -353,7 +278,32 @@ export async function PUT(request) {
 
     const opening = validatePayload(body);
 
+    const snapshotRows = await query({
+      query: `SELECT id, company_code, item_name, unit
+              FROM inventory_opening_balances
+              WHERE id = $1`,
+      values: [id],
+    });
+
+    if (!snapshotRows.length) {
+      throw new Error('Opening balance not found.');
+    }
+
+    const snapshot = snapshotRows[0];
+
     await transaction(async (run) => {
+      const oldBucketSnapshot = {
+        companyCode: snapshot.company_code,
+        itemName: snapshot.item_name,
+        unit: snapshot.unit,
+      };
+
+      await lockInventoryCompanies(run, [
+        snapshot.company_code,
+        opening.companyCode,
+      ]);
+      await lockInventoryBuckets(run, [oldBucketSnapshot, opening]);
+
       const existingRows = await run(
         `
           SELECT *
@@ -370,10 +320,26 @@ export async function PUT(request) {
 
       const old = existingRows[0];
 
-      await lockInventoryCompanies(run, [
-        old.company_code,
-        opening.companyCode,
-      ]);
+      assertInventoryBucketSnapshot(
+        oldBucketSnapshot,
+        {
+          companyCode: old.company_code,
+          itemName: old.item_name,
+          unit: old.unit,
+        },
+        'Opening balance changed while this request was being processed. Reload and try again.'
+      );
+
+      await run(
+        `SELECT id
+         FROM inventory_ledger
+         WHERE source_type = 'OPENING'
+           AND source_id = $1
+           AND transaction_type = 'OPENING'
+         FOR UPDATE`,
+        [id]
+      );
+
       await assertInventoryPeriodsOpen(run, [
         {
           companyCode: old.company_code,
@@ -384,69 +350,6 @@ export async function PUT(request) {
           transactionDate: opening.openingDate,
         },
       ]);
-
-      await lockBuckets(run, [
-        {
-          companyCode: old.company_code,
-          itemName: old.item_name,
-          unit: old.unit,
-        },
-        {
-          companyCode: opening.companyCode,
-          itemName: opening.itemName,
-          unit: opening.unit,
-        },
-      ]);
-
-      const oldBucket = {
-        companyCode: old.company_code,
-        itemName: old.item_name,
-        unit: old.unit,
-      };
-
-      const sameBucket =
-        old.company_code === opening.companyCode &&
-        old.item_name === opening.itemName &&
-        old.unit === opening.unit;
-
-      const oldPhysical = await getPhysicalStock(
-        run,
-        oldBucket.companyCode,
-        oldBucket.itemName,
-        oldBucket.unit
-      );
-
-      const oldQuantity = Number(old.quantity || 0);
-
-      if (sameBucket) {
-        const resultingPhysical =
-          oldPhysical - oldQuantity + opening.quantity;
-
-        if (resultingPhysical < 0) {
-          throw new Error(
-            'This change would make physical stock negative. Reduce dispatches or correct stock first.'
-          );
-        }
-      } else {
-        if (oldPhysical - oldQuantity < 0) {
-          throw new Error(
-            'This change would make the old product stock negative. Correct stock first.'
-          );
-        }
-
-        const newPhysical = await getPhysicalStock(
-          run,
-          opening.companyCode,
-          opening.itemName,
-          opening.unit
-        );
-
-        if (newPhysical < 0) {
-          throw new Error(
-            'The selected product already has negative physical stock.'
-          );
-        }
-      }
 
       await run(
         `
@@ -489,15 +392,16 @@ export async function PUT(request) {
       );
     }
 
-    if (
-      error.message?.includes('negative') ||
-      error.message === 'Opening balance not found.'
-    ) {
+    if (error.message === 'Opening balance not found.') {
       return errorResponse(error.message, 409);
     }
 
     if (error.status) {
       return errorResponse(error.message, error.status);
+    }
+
+    if (error.code) {
+      return errorResponse('Unable to update opening balance.', 500);
     }
 
     return errorResponse(
@@ -520,7 +424,29 @@ export async function DELETE(request) {
       return errorResponse('Valid opening balance ID is required.');
     }
 
+    const snapshotRows = await query({
+      query: `SELECT id, company_code, item_name, unit
+              FROM inventory_opening_balances
+              WHERE id = $1`,
+      values: [id],
+    });
+
+    if (!snapshotRows.length) {
+      throw new Error('Opening balance not found.');
+    }
+
+    const snapshot = snapshotRows[0];
+
     await transaction(async (run) => {
+      const bucketSnapshot = {
+        companyCode: snapshot.company_code,
+        itemName: snapshot.item_name,
+        unit: snapshot.unit,
+      };
+
+      await lockInventoryCompanies(run, [snapshot.company_code]);
+      await lockInventoryBuckets(run, [bucketSnapshot]);
+
       const rows = await run(
         `
           SELECT *
@@ -537,34 +463,30 @@ export async function DELETE(request) {
 
       const opening = rows[0];
 
-      await lockInventoryCompanies(run, [opening.company_code]);
+      assertInventoryBucketSnapshot(
+        bucketSnapshot,
+        {
+          companyCode: opening.company_code,
+          itemName: opening.item_name,
+          unit: opening.unit,
+        },
+        'Opening balance changed while this request was being processed. Reload and try again.'
+      );
+
+      await run(
+        `SELECT id
+         FROM inventory_ledger
+         WHERE source_type = 'OPENING'
+           AND source_id = $1
+           AND transaction_type = 'OPENING'
+         FOR UPDATE`,
+        [id]
+      );
+
       await assertInventoryPeriodsOpen(run, [{
         companyCode: opening.company_code,
         transactionDate: opening.opening_date,
       }]);
-
-      await lockBucket(
-        run,
-        opening.company_code,
-        opening.item_name,
-        opening.unit
-      );
-
-      const physical = await getPhysicalStock(
-        run,
-        opening.company_code,
-        opening.item_name,
-        opening.unit
-      );
-
-      const resultingPhysical =
-        physical - Number(opening.quantity || 0);
-
-      if (resultingPhysical < 0) {
-        throw new Error(
-          'Cannot delete this opening balance because stock has already been dispatched. Correct the dispatch or stock first.'
-        );
-      }
 
       await run(
         `
@@ -592,15 +514,16 @@ export async function DELETE(request) {
   } catch (error) {
     console.error('Opening Balance DELETE error:', error);
 
-    if (
-      error.message?.includes('negative') ||
-      error.message === 'Opening balance not found.'
-    ) {
+    if (error.message === 'Opening balance not found.') {
       return errorResponse(error.message, 409);
     }
 
     if (error.status) {
       return errorResponse(error.message, error.status);
+    }
+
+    if (error.code) {
+      return errorResponse('Unable to delete opening balance.', 500);
     }
 
     return errorResponse(

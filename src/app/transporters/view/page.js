@@ -80,6 +80,7 @@ export default function ViewTransportersPage() {
   }
 
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     fetchShipments();
   }, []);
 

@@ -221,7 +221,7 @@ export async function GET(request) {
     console.error('Monthly Closing GET error:', error);
 
     return errorResponse(
-      error.message || 'Unable to fetch monthly closing.',
+      'Unable to fetch monthly closing.',
       500
     );
   }
@@ -586,9 +586,12 @@ export async function POST(request) {
       return errorResponse(error.message, 409);
     }
 
+    const status = error.status || (error.code ? 500 : 400);
     return errorResponse(
-      error.message || 'Unable to generate monthly closing.',
-      error.status || 400
+      error.code && status >= 500
+        ? 'Unable to generate monthly closing.'
+        : error.message || 'Unable to generate monthly closing.',
+      status
     );
   }
 }
@@ -665,9 +668,12 @@ export async function PATCH(request) {
   } catch (error) {
     console.error('Monthly Closing PATCH error:', error);
 
+    const status = error.status || (error.code ? 500 : 400);
     return errorResponse(
-      error.message || 'Unable to lock monthly closing.',
-      error.status || 400
+      error.code && status >= 500
+        ? 'Unable to lock monthly closing.'
+        : error.message || 'Unable to lock monthly closing.',
+      status
     );
   }
 }

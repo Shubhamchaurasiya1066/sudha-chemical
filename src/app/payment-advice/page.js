@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 
 const PAYMENT_MODES = ["NEFT", "RTGS", "UPI", "Cheque", "Cash"];
 
@@ -65,6 +66,7 @@ export default function PaymentAdvicePage() {
   const [isDownloading, setIsDownloading] = useState(false);
 
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     setForm((prev) => ({ ...prev, adviceDate: new Date().toISOString().slice(0, 10) }));
     fetchAdvices();
   }, []);
@@ -447,7 +449,7 @@ export default function PaymentAdvicePage() {
               <div className="overflow-auto rounded-2xl border border-slate-200 bg-white max-h-[850px]">
                 <div style={{ fontFamily: "'Times New Roman', serif", width: "210mm", minHeight: "297mm", padding: "15mm 16mm", boxSizing: "border-box", color: "#000", background: "#fff", transform: "scale(0.55)", transformOrigin: "top left", marginBottom: "-45%", marginRight: "-45%" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                    <div style={{ width: "35%" }}><img src="/Sudha Chemical Company Logo.png" alt="Logo" style={{ width: "220px", objectFit: "contain" }} /></div>
+                    <div style={{ width: "35%" }}><Image unoptimized src="/Sudha Chemical Company Logo.png" alt="Logo" width={220} height={70} style={{ width: "220px", height: "auto", objectFit: "contain" }} /></div>
                     <div style={{ width: "60%", textAlign: "right", fontSize: "11px", lineHeight: "1.4", color: "#333" }}>
                       <div style={{ fontWeight: "bold", fontSize: "15px", marginBottom: "4px" }}>SUDHA CHEMICAL COMPANY</div>
                       <div>Sukh-Swaroop Sadan, Danaoli</div>

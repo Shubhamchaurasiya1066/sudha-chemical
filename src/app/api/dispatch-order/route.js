@@ -2,11 +2,22 @@ import { query, transaction } from '@/lib/db';
 import {
   assertInventoryPeriodsOpen,
   lockInventoryCompanies,
+  lockInventoryBuckets,
+  assertInventoryBucketSnapshot,
 } from '@/lib/inventory-period-lock';
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/requireAuth';
+import {
+  INVENTORY_UNITS,
+  normalizeInventoryUnit,
+  normalizeInventoryDate,
+} from '@/lib/inventory-validation.mjs';
+import {
+  dispatchOrderPaginationMetadata,
+  parseDispatchOrderPagination,
+} from '@/lib/dispatch-order-pagination.mjs';
 
 const VALID_COMPANIES = ['SCC', 'SCP', 'NAG', 'NAB'];
-const INVENTORY_UNITS = ['L', 'KG', 'MT', 'BAG'];
 
 function formatDate(dateString) {
   if (!dateString) return null;
@@ -16,6 +27,13 @@ function formatDate(dateString) {
   if (Number.isNaN(date.getTime())) return null;
 
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function normalizeTransactionDate(value) {
+  return normalizeInventoryDate(
+    value,
+    'Please provide a valid transaction date in YYYY-MM-DD format.'
+  );
 }
 
 function text(value) {
@@ -82,8 +100,30 @@ function isInventoryUnit(unit) {
   return INVENTORY_UNITS.includes(text(unit).toUpperCase());
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
+    const { searchParams } = new URL(request.url);
+    const paginationInput = parseDispatchOrderPagination(searchParams);
+    if (paginationInput.error) {
+      return NextResponse.json(
+        { success: false, message: paginationInput.error },
+        { status: 400 }
+      );
+    }
+
+    const countRows = await query({
+      query: 'SELECT COUNT(*) AS total_records FROM dispatch_orders',
+    });
+    const pagination = dispatchOrderPaginationMetadata(
+      countRows[0]?.total_records,
+      paginationInput.page,
+      paginationInput.pageSize
+    );
+    const offset = (pagination.page - 1) * pagination.pageSize;
+
     const results = await query({
       query: `
         SELECT
@@ -91,19 +131,22 @@ export async function GET() {
           s.order_number AS sales_order_number
         FROM dispatch_orders d
         LEFT JOIN sales_orders s ON s.id = d.sales_order_id
-        ORDER BY d.created_at DESC
+        ORDER BY d.created_at DESC NULLS LAST, d.id DESC
+        LIMIT $1 OFFSET $2
       `,
+      values: [pagination.pageSize, offset],
     });
 
     return NextResponse.json({
       success: true,
       orders: results.map(mapOrder),
+      pagination,
     });
   } catch (error) {
     console.error('Dispatch GET error:', error);
 
     return NextResponse.json(
-      { success: false, message: error.message },
+      { success: false, message: 'Failed to fetch Dispatch Orders.' },
       { status: 500 }
     );
   }
@@ -168,9 +211,16 @@ function dispatchValues(body, sale) {
     ? sale.item_name
     : text(body.itemName);
 
-  const qtyUnit = sale
-    ? text(sale.qty_unit).toUpperCase()
-    : text(body.qtyUnit || 'KG').toUpperCase();
+  const requestedUnit = normalizeInventoryUnit(body.qtyUnit);
+  const salesOrderUnit = sale
+    ? normalizeInventoryUnit(sale.qty_unit)
+    : null;
+
+  if (salesOrderUnit && requestedUnit !== salesOrderUnit) {
+    throw new Error('Dispatch unit must match the linked Sales Order unit.');
+  }
+
+  const qtyUnit = salesOrderUnit || requestedUnit;
 
   const rate = sale
     ? Number(sale.rate)
@@ -201,7 +251,7 @@ function dispatchValues(body, sale) {
   return {
     companyCode,
     values: [
-      formatDate(body.date),
+      body.date,
       text(body.godownLocation),
       customerName,
       place,
@@ -221,7 +271,7 @@ function dispatchValues(body, sale) {
     itemName,
     qty: numbers.qty,
     qtyUnit,
-    date: formatDate(body.date),
+    date: body.date,
   };
 }
 
@@ -261,7 +311,7 @@ async function saveDispatchLedger(run, dispatchId, dispatch) {
       dispatch.itemName,
       dispatch.qty,
       dispatch.qtyUnit,
-      dispatch.date || new Date().toISOString().slice(0, 10),
+      dispatch.date,
       String(dispatchId),
       `Dispatch ID: ${dispatchId}`,
     ]
@@ -273,16 +323,61 @@ async function saveDispatchLedger(run, dispatchId, dispatch) {
 // --------------------------------------------------
 export async function POST(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const body = await request.json();
+    const transactionDate = normalizeTransactionDate(body.date);
+    const salesOrderId = text(body.salesOrderId) || null;
+    const saleSnapshotRows = salesOrderId
+      ? await query({
+          query: `SELECT company_code, item_name, qty_unit
+                  FROM sales_orders WHERE id = $1`,
+          values: [salesOrderId],
+        })
+      : [];
+    const saleSnapshot = saleSnapshotRows[0] || null;
 
     const result = await transaction(async (run) => {
-      const salesOrderId = text(body.salesOrderId) || null;
+      const snapshotCompany = saleSnapshot
+        ? validateCompany(saleSnapshot.company_code)
+        : validateCompany(body.companyCode);
+      const snapshotItem = saleSnapshot
+        ? saleSnapshot.item_name
+        : text(body.itemName);
+      const snapshotUnit = saleSnapshot
+        ? normalizeInventoryUnit(saleSnapshot.qty_unit)
+        : normalizeInventoryUnit(body.qtyUnit);
+
+      await lockInventoryCompanies(run, [snapshotCompany]);
+      await lockInventoryBuckets(run, [{
+        companyCode: snapshotCompany,
+        itemName: snapshotItem,
+        unit: snapshotUnit,
+      }]);
 
       const sale = await linkedSale(run, salesOrderId);
-      const dispatch = dispatchValues(body, sale);
+      if (sale) {
+        assertInventoryBucketSnapshot(
+          {
+            companyCode: saleSnapshot.company_code,
+            itemName: saleSnapshot.item_name,
+            unit: saleSnapshot.qty_unit,
+          },
+          {
+            companyCode: sale.company_code,
+            itemName: sale.item_name,
+            unit: sale.qty_unit,
+          },
+          'Linked Sales Order stock bucket changed while this request was being processed. Reload and try again.'
+        );
+      }
+      const dispatch = dispatchValues(
+        { ...body, date: transactionDate },
+        sale
+      );
 
       if (isInventoryUnit(dispatch.qtyUnit)) {
-        await lockInventoryCompanies(run, [dispatch.companyCode]);
         await assertInventoryPeriodsOpen(run, [{
           companyCode: dispatch.companyCode,
           transactionDate: dispatch.date,
@@ -334,8 +429,13 @@ export async function POST(request) {
     console.error('Dispatch POST error:', error);
 
     return NextResponse.json(
-      { success: false, message: error.message },
-      { status: error.status || 400 }
+      {
+        success: false,
+        message: !error.code && (!error.status || error.status < 500)
+          ? error.message
+          : 'Failed to save Dispatch Order.',
+      },
+      { status: error.status || (error.code ? 500 : 400) }
     );
   }
 }
@@ -345,7 +445,11 @@ export async function POST(request) {
 // --------------------------------------------------
 export async function PUT(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const body = await request.json();
+    const transactionDate = normalizeTransactionDate(body.date);
     const id = Number(body.id);
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -355,7 +459,66 @@ export async function PUT(request) {
       );
     }
 
+    const dispatchSnapshotRows = await query({
+      query: `SELECT id, company_code, item_name, qty_unit, sales_order_id
+              FROM dispatch_orders WHERE id = $1`,
+      values: [id],
+    });
+    if (!dispatchSnapshotRows.length) {
+      throw new Error('Dispatch record was not found.');
+    }
+    const dispatchSnapshot = dispatchSnapshotRows[0];
+    const requestedSalesOrderId =
+      text(body.salesOrderId) || dispatchSnapshot.sales_order_id || null;
+    const saleSnapshotRows = requestedSalesOrderId
+      ? await query({
+          query: `SELECT company_code, item_name, qty_unit
+                  FROM sales_orders WHERE id = $1`,
+          values: [requestedSalesOrderId],
+        })
+      : [];
+    const saleSnapshot = saleSnapshotRows[0] || null;
+    const ledgerSnapshotRows = await query({
+      query: `SELECT company_code, item_name, unit
+              FROM inventory_ledger
+              WHERE source_type = 'DISPATCH'
+                AND source_id = $1
+                AND transaction_type = 'DISPATCH'`,
+      values: [String(id)],
+    });
+    const ledgerSnapshot = ledgerSnapshotRows[0] || null;
+
     await transaction(async (run) => {
+      const targetBucket = saleSnapshot
+        ? {
+            companyCode: saleSnapshot.company_code,
+            itemName: saleSnapshot.item_name,
+            unit: saleSnapshot.qty_unit,
+          }
+        : {
+            companyCode: body.companyCode,
+            itemName: body.itemName,
+            unit: body.qtyUnit,
+          };
+      await lockInventoryCompanies(run, [
+        dispatchSnapshot.company_code,
+        ledgerSnapshot?.company_code,
+        targetBucket.companyCode,
+      ]);
+      await lockInventoryBuckets(run, [
+        {
+          companyCode: dispatchSnapshot.company_code,
+          itemName: dispatchSnapshot.item_name,
+          unit: dispatchSnapshot.qty_unit,
+        },
+        ...(ledgerSnapshot ? [{
+          companyCode: ledgerSnapshot.company_code,
+          itemName: ledgerSnapshot.item_name,
+          unit: ledgerSnapshot.unit,
+        }] : []),
+        targetBucket,
+      ]);
+
       const existing = await run(
         `SELECT *
          FROM dispatch_orders
@@ -370,13 +533,52 @@ export async function PUT(request) {
 
       const previous = existing[0];
 
+      if (String(previous.sales_order_id || '') !== String(dispatchSnapshot.sales_order_id || '')) {
+        const error = new Error(
+          'Dispatch changed while this request was being processed. Reload and try again.'
+        );
+        error.status = 409;
+        throw error;
+      }
+      assertInventoryBucketSnapshot(
+        {
+          companyCode: dispatchSnapshot.company_code,
+          itemName: dispatchSnapshot.item_name,
+          unit: dispatchSnapshot.qty_unit,
+        },
+        {
+          companyCode: previous.company_code,
+          itemName: previous.item_name,
+          unit: previous.qty_unit,
+        },
+        'Dispatch changed while this request was being processed. Reload and try again.'
+      );
+
       const salesOrderId =
         text(body.salesOrderId) ||
         previous.sales_order_id ||
         null;
 
       const sale = await linkedSale(run, salesOrderId, id);
-      const dispatch = dispatchValues(body, sale);
+      if (saleSnapshot) {
+        assertInventoryBucketSnapshot(
+          {
+            companyCode: saleSnapshot.company_code,
+            itemName: saleSnapshot.item_name,
+            unit: saleSnapshot.qty_unit,
+          },
+          {
+            companyCode: sale.company_code,
+            itemName: sale.item_name,
+            unit: sale.qty_unit,
+          },
+          'Linked Sales Order stock bucket changed while this request was being processed. Reload and try again.'
+        );
+      }
+      const dispatch = dispatchValues(
+        { ...body, date: transactionDate },
+        sale
+      );
 
       const previousLedgerRows = await run(
         `SELECT *
@@ -388,11 +590,31 @@ export async function PUT(request) {
         [String(id)]
       );
       const previousLedger = previousLedgerRows[0] || null;
+      if (Boolean(previousLedger) !== Boolean(ledgerSnapshot)) {
+        const error = new Error(
+          'Dispatch inventory changed while this request was being processed. Reload and try again.'
+        );
+        error.status = 409;
+        throw error;
+      }
+      if (previousLedger) {
+        assertInventoryBucketSnapshot(
+          {
+            companyCode: ledgerSnapshot.company_code,
+            itemName: ledgerSnapshot.item_name,
+            unit: ledgerSnapshot.unit,
+          },
+          {
+            companyCode: previousLedger.company_code,
+            itemName: previousLedger.item_name,
+            unit: previousLedger.unit,
+          },
+          'Dispatch inventory changed while this request was being processed. Reload and try again.'
+        );
+      }
       const affectedPeriods = [];
-      const affectedCompanies = [];
 
       if (previousLedger && isInventoryUnit(previousLedger.unit)) {
-        affectedCompanies.push(previousLedger.company_code);
         affectedPeriods.push({
           companyCode: previousLedger.company_code,
           transactionDate: previousLedger.transaction_date,
@@ -400,14 +622,12 @@ export async function PUT(request) {
       }
 
       if (isInventoryUnit(dispatch.qtyUnit)) {
-        affectedCompanies.push(dispatch.companyCode);
         affectedPeriods.push({
           companyCode: dispatch.companyCode,
           transactionDate: dispatch.date,
         });
       }
 
-      await lockInventoryCompanies(run, affectedCompanies);
       await assertInventoryPeriodsOpen(run, affectedPeriods);
 
       await run(
@@ -443,8 +663,13 @@ export async function PUT(request) {
     console.error('Dispatch PUT error:', error);
 
     return NextResponse.json(
-      { success: false, message: error.message },
-      { status: error.status || 400 }
+      {
+        success: false,
+        message: !error.code && (!error.status || error.status < 500)
+          ? error.message
+          : 'Failed to update Dispatch Order.',
+      },
+      { status: error.status || (error.code ? 500 : 400) }
     );
   }
 }
@@ -454,6 +679,9 @@ export async function PUT(request) {
 // --------------------------------------------------
 export async function DELETE(request) {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const id = new URL(request.url).searchParams.get('id');
 
     if (!id || !/^\d+$/.test(id)) {
@@ -463,7 +691,46 @@ export async function DELETE(request) {
       );
     }
 
+    const snapshotRows = await query({
+      query: `SELECT id, company_code, item_name, qty_unit
+              FROM dispatch_orders WHERE id = $1`,
+      values: [id],
+    });
+    if (!snapshotRows.length) {
+      return NextResponse.json(
+        { success: false, message: 'Dispatch record was not found.' },
+        { status: 404 }
+      );
+    }
+    const snapshot = snapshotRows[0];
+    const ledgerSnapshotRows = await query({
+      query: `SELECT company_code, item_name, unit
+              FROM inventory_ledger
+              WHERE source_type = 'DISPATCH'
+                AND source_id = $1
+                AND transaction_type = 'DISPATCH'`,
+      values: [String(id)],
+    });
+    const ledgerSnapshot = ledgerSnapshotRows[0] || null;
+
     const deleted = await transaction(async (run) => {
+      await lockInventoryCompanies(run, [
+        snapshot.company_code,
+        ledgerSnapshot?.company_code,
+      ]);
+      await lockInventoryBuckets(run, [
+        {
+          companyCode: snapshot.company_code,
+          itemName: snapshot.item_name,
+          unit: snapshot.qty_unit,
+        },
+        ...(ledgerSnapshot ? [{
+          companyCode: ledgerSnapshot.company_code,
+          itemName: ledgerSnapshot.item_name,
+          unit: ledgerSnapshot.unit,
+        }] : []),
+      ]);
+
       const existing = await run(
         `SELECT *
          FROM dispatch_orders
@@ -476,6 +743,20 @@ export async function DELETE(request) {
         return false;
       }
 
+      assertInventoryBucketSnapshot(
+        {
+          companyCode: snapshot.company_code,
+          itemName: snapshot.item_name,
+          unit: snapshot.qty_unit,
+        },
+        {
+          companyCode: existing[0].company_code,
+          itemName: existing[0].item_name,
+          unit: existing[0].qty_unit,
+        },
+        'Dispatch changed while this request was being processed. Reload and try again.'
+      );
+
       const ledgerRows = await run(
         `SELECT *
          FROM inventory_ledger
@@ -487,8 +768,30 @@ export async function DELETE(request) {
       );
       const ledger = ledgerRows[0] || null;
 
+      if (Boolean(ledger) !== Boolean(ledgerSnapshot)) {
+        const error = new Error(
+          'Dispatch inventory changed while this request was being processed. Reload and try again.'
+        );
+        error.status = 409;
+        throw error;
+      }
+      if (ledger) {
+        assertInventoryBucketSnapshot(
+          {
+            companyCode: ledgerSnapshot.company_code,
+            itemName: ledgerSnapshot.item_name,
+            unit: ledgerSnapshot.unit,
+          },
+          {
+            companyCode: ledger.company_code,
+            itemName: ledger.item_name,
+            unit: ledger.unit,
+          },
+          'Dispatch inventory changed while this request was being processed. Reload and try again.'
+        );
+      }
+
       if (ledger && isInventoryUnit(ledger.unit)) {
-        await lockInventoryCompanies(run, [ledger.company_code]);
         await assertInventoryPeriodsOpen(run, [{
           companyCode: ledger.company_code,
           transactionDate: ledger.transaction_date,
@@ -527,7 +830,12 @@ export async function DELETE(request) {
     console.error('Dispatch DELETE error:', error);
 
     return NextResponse.json(
-      { success: false, message: error.message },
+      {
+        success: false,
+        message: error.code
+          ? 'Failed to delete Dispatch Order.'
+          : error.message,
+      },
       { status: error.status || 500 }
     );
   }

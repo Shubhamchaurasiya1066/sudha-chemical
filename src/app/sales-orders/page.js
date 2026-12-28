@@ -40,6 +40,14 @@ function getQuantity(order) {
     return `${order.qty ?? ""}${order.qtyUnit ? ` ${order.qtyUnit}` : ""}`.trim() || "—";
 }
 
+function dateInputValue(value) {
+    if (!value) return "";
+    const indianDate = String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (indianDate) return `${indianDate[3]}-${indianDate[2].padStart(2, "0")}-${indianDate[1].padStart(2, "0")}`;
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+}
+
 function getGstExtra(order) {
     if (typeof order.gstExtra !== "boolean") return "Not specified";
     return order.gstExtra ? "GST Extra" : "No GST Extra";
@@ -133,7 +141,6 @@ export default function SalesOrdersPage() {
     }, [orders, search]);
 
     const editFormDestinations = getDestinationsForManufacturer(editForm.manufacturerName);
-    const showEditPlaceField = editFormDestinations.length > 0;
 
     // ✅ 2. Database se delete karo
     async function deleteOrder(order) {
@@ -154,7 +161,7 @@ export default function SalesOrdersPage() {
 
     function startEdit(order) {
         setEditingOrder(order);
-        setEditForm({ ...order, qty: order.qty ?? "", qtyUnit: order.qtyUnit || "KG", gstExtra: typeof order.gstExtra === "boolean" ? order.gstExtra : true });
+        setEditForm({ ...order, orderDate: dateInputValue(order.orderDate), qty: order.qty ?? "", qtyUnit: order.qtyUnit || "KG", gstExtra: typeof order.gstExtra === "boolean" ? order.gstExtra : true });
         setSelectedOrder(null);
     }
 
@@ -179,7 +186,7 @@ export default function SalesOrdersPage() {
             qtyUnit: editForm.qtyUnit,
             rate,
             freight: Number.isFinite(freight) ? freight : 0,
-            place: showEditPlaceField ? editForm.place || "" : "",
+            place: editForm.place || "",
         };
 
         try {
@@ -386,12 +393,9 @@ export default function SalesOrdersPage() {
                         <form onSubmit={saveEditedOrder} className="p-6">
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Company Name</span><select value={editForm.companyName || ""} onChange={(e) => setEditForm({ ...editForm, companyName: e.target.value })} className={inputClass}><option value="">Select company</option>{companies.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-                                <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Manufacturer / Trader</span><select value={editForm.manufacturerName || ""} onChange={(e) => setEditForm({ ...editForm, manufacturerName: e.target.value, place: "" })} className={inputClass}><option value="">Select manufacturer</option>{manufacturerOptions.map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
-                                {showEditPlaceField ? (
-                                    <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Destination</span><select value={editForm.place || ""} onChange={(e) => setEditForm({ ...editForm, place: e.target.value })} className={inputClass}><option value="">Select destination</option>{editFormDestinations.map((dest) => <option key={dest} value={dest}>📍 {dest}</option>)}</select></label>
-                                ) : (
-                                    <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Destination</span><div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">No preset destination</div></label>
-                                )}
+                                <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Order Date</span><input required type="date" value={editForm.orderDate || ""} onChange={(e) => setEditForm({ ...editForm, orderDate: e.target.value })} className={inputClass} /></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Manufacturer / Trader</span><input list="sales-order-manufacturers" value={editForm.manufacturerName || ""} onChange={(e) => setEditForm({ ...editForm, manufacturerName: e.target.value, place: "" })} placeholder="Select or add manufacturer / trader" className={inputClass} /><datalist id="sales-order-manufacturers">{manufacturerOptions.map((m) => <option key={m} value={m} />)}</datalist></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Destination</span><input list="sales-order-destinations" value={editForm.place || ""} onChange={(e) => setEditForm({ ...editForm, place: e.target.value })} placeholder="Select or add destination" className={inputClass} /><datalist id="sales-order-destinations">{editFormDestinations.map((dest) => <option key={dest} value={dest} />)}</datalist></label>
                                 {[["customerName", "Customer Name"], ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"], ["emailId", "Customer Email"], ["purchaseNumber", "Purchase Number"], ["shippingAddress", "Shipping Address"], ["itemName", "Item Name"], ["rate", "Rate"], ["freight", "Freight"], ["exFor", "Ex/For"], ["paymentTerms", "Payment Terms"], ["filledBy", "Form Filled By"], ["brokerName", "Broker Name"], ["brokerContactNumber", "Broker Contact Number"], ["brokerEmailId", "Broker Email"], ["otherPersonName", "Other Person Name"]].map(([key, label]) => (
                                     <label key={key} className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">{label}</span>{key === "shippingAddress" ? <textarea rows={2} value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} className={inputClass} /> : <input value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} type={key === "rate" || key === "freight" ? "number" : "text"} className={inputClass} />}</label>
                                 ))}

@@ -1,32 +1,9 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { requireAuth } from '@/lib/requireAuth';
-import bcrypt from 'bcryptjs';
+import { requireAuth, requirePermission } from '@/lib/requireAuth';
 
-function json(message, status = 200) {
-    return NextResponse.json(message, { status });
-}
-
-async function verifyAdminCredentials(user, body) {
-    const adminId = typeof body?.adminId === 'string' ? body.adminId.trim() : '';
-    const adminPassword = typeof body?.adminPassword === 'string' ? body.adminPassword : '';
-
-    if (!adminId || !adminPassword) {
-        return { error: json({ success: false, message: 'Admin ID and password are required.' }, 400) };
-    }
-
-    const rows = await query({
-        query: 'SELECT username, password FROM users WHERE id = ? AND role = ?',
-        values: [user.id, 'admin']
-    });
-    const admin = rows[0];
-    const passwordMatches = admin?.password && await bcrypt.compare(adminPassword, admin.password);
-
-    if (!admin || admin.username !== adminId || !passwordMatches) {
-        return { error: json({ success: false, message: 'Invalid admin ID or password.' }, 401) };
-    }
-
-    return { error: null };
+function hasText(value) {
+    return typeof value === 'string' && value.trim().length > 0;
 }
 
 // 1. GET: Saare freights fetch karne ke liye
@@ -48,10 +25,15 @@ export async function GET() {
             itemName: row.item_name,
             contactNumber: row.contact_number || '',
             alternateNumber: row.alternate_number || '',
+            filledBy: row.filled_by || '',
             createdAt: row.created_at,
         }));
         
-        return NextResponse.json({ success: true, data, canManage: user.role === 'admin' });
+        return NextResponse.json({
+            success: true,
+            data,
+            canManage: user.permissions.can_manage_freights,
+        });
     } catch (error) {
         console.error("GET Error:", error);
         return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -67,17 +49,17 @@ export async function POST(request) {
         const body = await request.json();
         const { 
             fromPlace, toPlace, ratePerTon, transporterName, 
-            itemName, contactNumber, alternateNumber 
+            itemName, contactNumber, alternateNumber, filledBy 
         } = body;
 
-        if (!fromPlace || !toPlace || !ratePerTon || !transporterName || !itemName) {
+        if (!hasText(fromPlace) || !hasText(toPlace) || !hasText(transporterName) || !hasText(itemName) || !hasText(filledBy) || !Number.isFinite(Number(ratePerTon)) || Number(ratePerTon) <= 0) {
             return NextResponse.json({ success: false, message: 'Required fields missing.' }, { status: 400 });
         }
 
         const result = await query({
             query: `INSERT INTO freights 
-                (from_place, to_place, rate_per_ton, transporter_name, item_name, contact_number, alternate_number) 
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (from_place, to_place, rate_per_ton, transporter_name, item_name, contact_number, alternate_number, filled_by) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING id`,
             values: [
                 fromPlace.trim(), 
@@ -86,7 +68,8 @@ export async function POST(request) {
                 transporterName.trim(), 
                 itemName.trim(), 
                 contactNumber?.trim() || null, 
-                alternateNumber?.trim() || null
+                alternateNumber?.trim() || null,
+                filledBy.trim()
             ]
         });
 
@@ -101,27 +84,10 @@ export async function POST(request) {
     }
 }
 
-// Admin credentials verify before showing an editable form.
-export async function PATCH(request) {
-    try {
-        const { user, error } = await requireAuth(['admin']);
-        if (error) return error;
-
-        const body = await request.json();
-        const verification = await verifyAdminCredentials(user, body);
-        if (verification.error) return verification.error;
-
-        return json({ success: true, message: 'Admin verified.' });
-    } catch (error) {
-        console.error('PATCH Error:', error);
-        return json({ success: false, message: 'Unable to verify admin.' }, 500);
-    }
-}
-
 // 3. PUT: Freight update karne ke liye (URL: ?id=5)
 export async function PUT(request) {
     try {
-        const { user, error } = await requireAuth(['admin']);
+        const { error } = await requirePermission('can_manage_freights');
         if (error) return error;
 
         const { searchParams } = new URL(request.url);
@@ -130,18 +96,20 @@ export async function PUT(request) {
         if (!id) return NextResponse.json({ success: false, message: 'ID missing' }, { status: 400 });
 
         const body = await request.json();
-        const verification = await verifyAdminCredentials(user, body);
-        if (verification.error) return verification.error;
+        if (!hasText(body.fromPlace) || !hasText(body.toPlace) || !hasText(body.transporterName) || !hasText(body.itemName) || !hasText(body.filledBy) || !Number.isFinite(Number(body.ratePerTon)) || Number(body.ratePerTon) <= 0) {
+            return NextResponse.json({ success: false, message: 'Please enter valid required freight fields.' }, { status: 400 });
+        }
         
         await query({
             query: `UPDATE freights SET 
                 from_place=?, to_place=?, rate_per_ton=?, transporter_name=?, 
-                item_name=?, contact_number=?, alternate_number=? 
+                item_name=?, contact_number=?, alternate_number=?, filled_by=? 
                 WHERE id=?`,
             values: [
                 body.fromPlace, body.toPlace, Number(body.ratePerTon), 
                 body.transporterName, body.itemName, 
-                body.contactNumber || null, body.alternateNumber || null, 
+                body.contactNumber || null, body.alternateNumber || null,
+                body.filledBy.trim(),
                 id
             ]
         });
@@ -156,17 +124,13 @@ export async function PUT(request) {
 // 4. DELETE: Freight delete karne ke liye (URL: ?id=5)
 export async function DELETE(request) {
     try {
-        const { user, error } = await requireAuth(['admin']);
+        const { error } = await requirePermission('can_manage_freights');
         if (error) return error;
 
         const { searchParams } = new URL(request.url);
         const id = searchParams.get('id');
 
         if (!id) return NextResponse.json({ success: false, message: 'ID missing' }, { status: 400 });
-
-        const body = await request.json().catch(() => ({}));
-        const verification = await verifyAdminCredentials(user, body);
-        if (verification.error) return verification.error;
 
         await query({ query: 'DELETE FROM freights WHERE id = ?', values: [id] });
         

@@ -108,6 +108,13 @@ function Detail({ label, value }) {
 export default function PurchaseOrdersPage() {
     const [orders, setOrders] = useState([]);
     const [search, setSearch] = useState("");
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [totalRecords, setTotalRecords] = useState(0);
+    const [totalPages, setTotalPages] = useState(0);
+    const [totalOrders, setTotalOrders] = useState(0);
+    const [totalBilling, setTotalBilling] = useState(0);
+    const [refreshKey, setRefreshKey] = useState(0);
     const [notice, setNotice] = useState("");
     const [noticeType, setNoticeType] = useState("success");
     const [isReady, setIsReady] = useState(false);
@@ -126,74 +133,56 @@ export default function PurchaseOrdersPage() {
     // NEW: HSN loading state
     const [isHsnLoading, setIsHsnLoading] = useState(false);
 
-    useEffect(() => {
-        fetchOrders();
-    }, []);
-
     function showNotice(message, type = "success") {
         setNotice(message);
         setNoticeType(type);
     }
 
-    async function fetchOrders() {
-        try {
+    useEffect(() => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(async () => {
             setIsReady(false);
+            try {
+                const params = new URLSearchParams({
+                    page: String(page),
+                    pageSize: String(pageSize),
+                });
+                if (search.trim()) params.set("search", search.trim());
 
-            const res = await fetch("/api/purchase-orders");
-            const data = await res.json();
+                const res = await fetch(`/api/purchase-orders?${params}`, {
+                    cache: "no-store",
+                    signal: controller.signal,
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.error || "Failed to load orders.");
+                }
 
-            if (!res.ok) {
-                throw new Error(data.error || "Failed to load orders.");
+                const nextOrders = data.orders || [];
+                const metadata = data.pagination || {};
+                setOrders(nextOrders);
+                setTotalRecords(Number(metadata.totalRecords) || 0);
+                setTotalPages(Number(metadata.totalPages) || 0);
+                setTotalOrders(Number(data.totalOrders) || 0);
+                setTotalBilling(Number(data.totalBilling) || 0);
+                setViewOrder((current) => current
+                    ? nextOrders.find((item) => item.id === current.id) || current
+                    : null);
+                if (metadata.page && metadata.page !== page) setPage(metadata.page);
+            } catch (error) {
+                if (error.name !== "AbortError") {
+                    showNotice(error.message || "Failed to load purchase orders.", "error");
+                }
+            } finally {
+                if (!controller.signal.aborted) setIsReady(true);
             }
+        }, 200);
 
-            setOrders(data.orders || []);
-
-            setViewOrder((current) => {
-                if (!current) return null;
-
-                return (
-                    (data.orders || []).find((item) => item.id === current.id) ||
-                    current
-                );
-            });
-        } catch (error) {
-            showNotice(
-                error.message || "Failed to load purchase orders.",
-                "error"
-            );
-        } finally {
-            setIsReady(true);
-        }
-    }
-
-    const filteredOrders = orders.filter((order) => {
-        const text = search.trim().toLowerCase();
-
-        if (!text) return true;
-
-        return [
-            order.purchaseOrderNumber,
-            order.companyName,
-            order.companyCode,
-            order.manufacturerName,
-            order.itemName,
-            order.hsnCode,
-            order.packaging,
-            order.place,
-            order.supplierEmail,
-            order.brokerName,
-            order.exFor,
-        ].some((value) =>
-            String(value || "").toLowerCase().includes(text)
-        );
-    });
-
-    const totalOrders = orders.length;
-
-    const totalBilling = orders.reduce(
-        (sum, order) => sum + (Number(order.billingPrice) || 0),
-        0
-    );
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [page, pageSize, search, refreshKey]);
 
     // ==========================================
     // EDIT PURCHASE ORDER
@@ -335,7 +324,8 @@ export default function PurchaseOrdersPage() {
                 `${updatedOrder.purchaseOrderNumber} updated successfully.`
             );
 
-            await fetchOrders();
+            setIsReady(false);
+            setRefreshKey((current) => current + 1);
         } catch (error) {
             showNotice(
                 error.message || "Server connection error.",
@@ -370,7 +360,8 @@ export default function PurchaseOrdersPage() {
             setDeleteOrder(null);
             setViewOrder(null);
 
-            await fetchOrders();
+            setIsReady(false);
+            setRefreshKey((current) => current + 1);
         } catch (error) {
             showNotice(
                 error.message || "Server connection error.",
@@ -1321,7 +1312,7 @@ async function generateAndPrint() {
                                 </h2>
 
                                 <p className="mt-1 text-sm text-slate-500">
-                                    {filteredOrders.length} of {orders.length} orders shown
+                                    {totalRecords} matching purchase orders
                                 </p>
                             </div>
 
@@ -1336,12 +1327,57 @@ async function generateAndPrint() {
                                 <input
                                     id="search-orders"
                                     value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
+                                    onChange={(e) => {
+                                        setIsReady(false);
+                                        setPage(1);
+                                        setSearch(e.target.value);
+                                    }}
                                     placeholder="Search PO, supplier, item, HSN..."
                                     className={inputClass}
                                 />
                             </div>
 
+                        </div>
+
+                        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                                <label htmlFor="purchase-order-page-size" className="font-semibold">Rows per page</label>
+                                <select
+                                    id="purchase-order-page-size"
+                                    value={pageSize}
+                                    disabled={!isReady}
+                                    onChange={(event) => {
+                                        setIsReady(false);
+                                        setPage(1);
+                                        setPageSize(Number(event.target.value));
+                                    }}
+                                    className={inputClass + " w-auto py-2"}
+                                >
+                                    {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                                </select>
+                                <span>{totalRecords} total records</span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    disabled={!isReady || page <= 1}
+                                    onClick={() => { setIsReady(false); setPage((current) => Math.max(1, current - 1)); }}
+                                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    Previous
+                                </button>
+                                <span className="min-w-24 text-center text-sm font-semibold text-slate-600" aria-live="polite">
+                                    Page {page} of {Math.max(totalPages, 1)}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={!isReady || totalPages === 0 || page >= totalPages}
+                                    onClick={() => { setIsReady(false); setPage((current) => current + 1); }}
+                                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    Next
+                                </button>
+                            </div>
                         </div>
                     </div>
 
@@ -1349,7 +1385,7 @@ async function generateAndPrint() {
                         <div className="p-12 text-center text-sm text-slate-500">
                             Loading purchase orders...
                         </div>
-                    ) : filteredOrders.length === 0 ? (
+                    ) : orders.length === 0 ? (
                         <div className="px-6 py-16 text-center">
 
                             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-50 text-3xl">
@@ -1357,18 +1393,18 @@ async function generateAndPrint() {
                             </div>
 
                             <h3 className="mt-5 text-lg font-bold text-slate-900">
-                                {orders.length === 0
+                                {totalOrders === 0 && !search.trim()
                                     ? "No purchase orders yet"
                                     : "No matching purchase orders"}
                             </h3>
 
                             <p className="mt-2 text-sm text-slate-500">
-                                {orders.length === 0
+                                {totalOrders === 0 && !search.trim()
                                     ? "Create your first purchase order to see it listed here."
                                     : "Try changing your search text."}
                             </p>
 
-                            {orders.length === 0 && (
+                            {totalOrders === 0 && !search.trim() && (
                                 <Link
                                     href="/purchase-order"
                                     className="mt-6 inline-flex rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white"
@@ -1408,7 +1444,7 @@ async function generateAndPrint() {
 
                                 <tbody className="divide-y divide-slate-100">
 
-                                    {filteredOrders.map((order) => (
+                                    {orders.map((order) => (
                                         <tr
                                             key={order.id}
                                             className="align-top transition hover:bg-violet-50/30"

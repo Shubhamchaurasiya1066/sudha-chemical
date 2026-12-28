@@ -13,10 +13,6 @@ import { companyGallery } from "@/data/company";
 function GalleryCard({ item }) {
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    setError(false);
-  }, [item.image]);
-
   return (
     <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#111C30]">
       {error ? (
@@ -182,7 +178,7 @@ export default function CompanyGallery() {
             >
               {slides.map((item, index) => (
                 <div
-                  key={`${item.id}-${index}`}
+                  key={`${item.id}-${item.image}-${index}`}
                   className="min-w-0 shrink-0"
                   style={{
                     width: `calc((100% - ${

@@ -12,6 +12,7 @@ const companies = [
 
 const initialForm = {
     companyName: "", manufacturerName: "", place: "",
+    orderDate: new Date().toISOString().slice(0, 10),
     qty: "", qtyUnit: "KG", filledBy: "", ipAddress: "",
     customerName: "", customerAddress: "", customerNumber: "", emailId: "",
     purchaseNumber: "", shippingAddress: "",
@@ -58,6 +59,9 @@ export default function SalesOrderPage() {
     // Stock States
     const [stockData, setStockData] = useState([]);
     const [loadingStock, setLoadingStock] = useState(true);
+    const [savedOrders, setSavedOrders] = useState([]);
+    const [customManufacturer, setCustomManufacturer] = useState(false);
+    const [customPlace, setCustomPlace] = useState(false);
 
     useEffect(() => {
         if (!success) return;
@@ -81,16 +85,26 @@ export default function SalesOrderPage() {
         fetchStock();
     }, []);
 
+    useEffect(() => {
+        fetch('/api/sales-orders').then((res) => res.json()).then((data) => {
+            if (data.orders) setSavedOrders(data.orders);
+        }).catch(() => {});
+    }, []);
+
     // Derived dropdown options from stock
-    const uniqueManufacturers = Array.from(new Set(stockData.map(s => s.manufacturer))).filter(Boolean);
+    const uniqueManufacturers = Array.from(new Set([
+        ...stockData.map(s => s.manufacturer),
+        ...savedOrders.map((order) => order.manufacturerName),
+    ])).filter(Boolean);
     
     const manufacturerStock = form.manufacturerName
         ? stockData.filter((stock) => stock.manufacturer === form.manufacturerName)
         : [];
 
-    const availablePlaces = Array.from(
-        new Set(manufacturerStock.map((stock) => stock.place).filter(Boolean))
-    );
+    const availablePlaces = Array.from(new Set([
+        ...manufacturerStock.map((stock) => stock.place),
+        ...savedOrders.filter((order) => order.manufacturerName === form.manufacturerName).map((order) => order.place),
+    ])).filter(Boolean);
 
     // Manufacturer select hote hi products dikhao. Place select hone ke baad
     // list ko us place ke stock tak narrow karo.
@@ -111,7 +125,7 @@ export default function SalesOrderPage() {
     const currentAvailableQty = selectedStock ? selectedStock.availableQty : 0;
     const willBeNegative = form.qty && (currentAvailableQty - Number(form.qty) < 0);
 
-    const showDestinationField = availablePlaces.length > 0;
+    const showDestinationField = true;
 
     function updateField(event) {
         const { name, value } = event.target;
@@ -121,6 +135,7 @@ export default function SalesOrderPage() {
             if (name === "manufacturerName") {
                 next.place = "";
                 next.itemName = "";
+                setCustomPlace(false);
             }
             if (name === "place") {
                 next.itemName = "";
@@ -166,7 +181,7 @@ export default function SalesOrderPage() {
         if (!form.companyName) nextErrors.companyName = "Please select a company.";
         if (!form.manufacturerName) nextErrors.manufacturerName = "Please select a manufacturer/trader.";
 
-        if (showDestinationField && !form.place) {
+        if (!form.place.trim()) {
             nextErrors.place = "Please select a destination / place.";
         }
 
@@ -271,7 +286,7 @@ export default function SalesOrderPage() {
                 freight: form.exFor === "For" ? 0 : Number(form.freight) || 0,
                 ipAddress: capturedIpAddress,
                 orderNumber,
-                orderDate: now.toLocaleString("en-IN"),
+                orderDate: form.orderDate,
                 id: `${now.getTime()}-${nextSerial}`,
             };
 
@@ -285,6 +300,8 @@ export default function SalesOrderPage() {
 
             if (res.ok) {
                 setForm(initialForm);
+                setCustomManufacturer(false);
+                setCustomPlace(false);
                 setErrors({});
                 setSuccess(`Sales Order ${orderNumber} submitted successfully!`);
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -455,9 +472,13 @@ export default function SalesOrderPage() {
 
                                     <select
                                         id="manufacturerName"
-                                        name="manufacturerName"
-                                        value={form.manufacturerName}
-                                        onChange={updateField}
+                                        value={customManufacturer ? "__other__" : form.manufacturerName}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            setCustomManufacturer(value === "__other__");
+                                            setCustomPlace(false);
+                                            updateField({ target: { name: "manufacturerName", value: value === "__other__" ? "" : value } });
+                                        }}
                                         className={`w-full rounded-xl border bg-white px-4 py-4 text-base font-semibold outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 ${errors.manufacturerName
                                             ? "border-red-400"
                                             : "border-slate-200"
@@ -469,7 +490,9 @@ export default function SalesOrderPage() {
                                                 {manufacturer}
                                             </option>
                                         ))}
+                                        <option value="__other__">+ Add another manufacturer / trader</option>
                                     </select>
+                                    {customManufacturer && <input value={form.manufacturerName} onChange={updateField} name="manufacturerName" placeholder="Enter manufacturer / trader name" className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" />}
 
                                     {errors.manufacturerName && (
                                         <p className="mt-1 text-xs text-red-600">
@@ -489,9 +512,12 @@ export default function SalesOrderPage() {
 
                                         <select
                                             id="place"
-                                            name="place"
-                                            value={form.place}
-                                            onChange={updateField}
+                                            value={customPlace ? "__other__" : form.place}
+                                            onChange={(event) => {
+                                                const value = event.target.value;
+                                                setCustomPlace(value === "__other__");
+                                                updateField({ target: { name: "place", value: value === "__other__" ? "" : value } });
+                                            }}
                                             className={`w-full rounded-xl border bg-white px-4 py-4 text-base font-semibold outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 ${errors.place
                                                 ? "border-red-400"
                                                 : "border-emerald-200"
@@ -503,7 +529,9 @@ export default function SalesOrderPage() {
                                                     📍 {destination}
                                                 </option>
                                             ))}
+                                            <option value="__other__">+ Add another destination</option>
                                         </select>
+                                        {customPlace && <input value={form.place} onChange={updateField} name="place" placeholder="Enter destination / place" className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" />}
 
                                         {errors.place && (
                                             <p className="mt-1 text-xs text-red-600">
@@ -520,6 +548,12 @@ export default function SalesOrderPage() {
                                     <p className="mt-1 text-sm font-bold text-slate-700">
                                         Auto-generated on submission
                                     </p>
+                                </div>
+
+                                <div>
+                                    <label htmlFor="orderDate" className="mb-2 block text-sm font-semibold text-slate-700">Order Date <span className="text-red-500">*</span></label>
+                                    <input id="orderDate" name="orderDate" type="date" value={form.orderDate} onChange={updateField} className={`w-full rounded-xl border bg-white px-4 py-4 text-base font-semibold outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 ${errors.orderDate ? "border-red-400" : "border-slate-200"}`} />
+                                    {errors.orderDate && <p className="mt-1 text-xs text-red-600">{errors.orderDate}</p>}
                                 </div>
                             </div>
                         </section>

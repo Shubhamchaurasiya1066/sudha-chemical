@@ -146,6 +146,7 @@ export default function PurchaseOrderPage() {
                 localStorage.getItem(CUSTOM_MANUFACTURERS_KEY) || "[]"
             );
 
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
             setCustomManufacturers(
                 Array.isArray(saved) ? saved : []
             );

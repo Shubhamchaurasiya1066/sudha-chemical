@@ -1,8 +1,13 @@
 import { query } from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { unstable_rethrow } from 'next/navigation';
+import { requireAuth } from '@/lib/requireAuth';
 
 export async function GET() {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const sql = `
       WITH physical_stock AS (
         SELECT
@@ -17,7 +22,8 @@ export async function GET() {
             END
           ) AS physical_qty
         FROM inventory_ledger
-        WHERE unit IN ('L', 'KG', 'MT', 'BAG')
+        WHERE company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
+          AND unit IN ('L', 'KG', 'MT', 'BAG')
         GROUP BY company_code, item_name, unit
       ),
 
@@ -45,7 +51,7 @@ export async function GET() {
         LEFT JOIN dispatched d ON d.sales_order_id = s.id
         WHERE
           s.status = 'Pending'
-          AND s.company_code IS NOT NULL
+          AND s.company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
           AND s.qty_unit IN ('L', 'KG', 'MT', 'BAG')
         GROUP BY s.company_code, s.item_name, s.qty_unit
       ),
@@ -58,7 +64,7 @@ export async function GET() {
           COALESCE(manufacturer_name, 'Unknown') AS manufacturer,
           COALESCE(place, '') AS place
         FROM purchase_orders
-        WHERE company_code IS NOT NULL
+        WHERE company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
           AND qty_unit IN ('L', 'KG', 'MT', 'BAG')
 
         UNION
@@ -70,7 +76,7 @@ export async function GET() {
           COALESCE(manufacturer_name, 'Unknown') AS manufacturer,
           COALESCE(place, '') AS place
         FROM sales_orders
-        WHERE company_code IS NOT NULL
+        WHERE company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
           AND qty_unit IN ('L', 'KG', 'MT', 'BAG')
       ),
 
@@ -127,12 +133,13 @@ export async function GET() {
       })),
     });
   } catch (error) {
+    unstable_rethrow(error);
     console.error('Available Stock API Error:', error);
 
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to load available stock.',
+        error: 'Failed to load available stock.',
       },
       { status: 500 }
     );

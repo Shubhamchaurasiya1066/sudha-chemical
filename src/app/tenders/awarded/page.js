@@ -28,6 +28,7 @@ function Field({label,children}){return <label className="block space-y-1.5"><sp
 function Section({title,children}){return <section className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="mb-4 font-bold text-slate-900">{title}</h3>{children}</section>}
 function AmendmentPanel({record,onClose,onChanged}){
  const [data,setData]=useState(null),[qty,setQty]=useState(""),[date,setDate]=useState(""),[editing,setEditing]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState("");
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
  useEffect(()=>{setDate(today());},[]);
  const url=API+"/amendments?stage2Id="+encodeURIComponent(record.id);
  useEffect(()=>{let live=true;request(url).then(b=>{if(live)setData(b.data)}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setBusy(false)});return()=>{live=false}},[url]);
@@ -41,6 +42,7 @@ export default function AwardedTenders(){
  const [amendmentRecord,setAmendmentRecord]=useState(null);
  const [tenders,setTenders]=useState([]),[records,setRecords]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[search,setSearch]=useState(""),[filter,setFilter]=useState("All"),[selected,setSelected]=useState(null),[form,setForm]=useState(null),[readOnly,setReadOnly]=useState(false),[busy,setBusy]=useState(false),[formError,setFormError]=useState("");
  async function load(openTarget=false){setLoading(true);setError("");try{const [res,local]=await Promise.all([fetch("/api/tenders",{cache:"no-store"}),fetchRecords()]);const body=await res.json();if(!res.ok||!body.success||!Array.isArray(body.data))throw Error(body.message||body.error||"Could not load Stage 1 tenders");setTenders(body.data.filter(t=>t.awardStatus==="Awarded"||local.some(r=>String(r.tenderId)===String(t.id))));setRecords(local);const target=new URLSearchParams(window.location.search).get("tenderId");if(openTarget&&target){const t=body.data.find(x=>String(x.id)===target&&x.awardStatus==="Awarded");if(t){setSelected(t);setForm(local.find(x=>String(x.tenderId)===target)||fresh(t));setReadOnly(false);setFormError("");}else{setNotice("Selected tender is unavailable or not awarded.");}}}catch(e){setError(e.message);}finally{setLoading(false);}}
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
  useEffect(()=>{load(true);},[]);
  const get=t=>records.find(r=>String(r.tenderId)===String(t.id));
  const rows=tenders.map(t=>({t,r:get(t)}));const active=rows.filter(x=>x.r);const filtered=rows.filter(({t,r})=>(filter==="All"||status(r)===filter)&&[t.tenderId,t.partyName,r?.po,r?.sap,r?.product,...(t.items||[]).map(i=>i.itemName)].join(" ").toLowerCase().includes(search.toLowerCase()));

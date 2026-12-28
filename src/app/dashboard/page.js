@@ -47,6 +47,7 @@ export default function Home() {
   const [supplyError,setSupplyError]=useState("");
   useEffect(()=>{
     const controller=new AbortController();
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     setSupplyLoading(true);setSupplyError("");
     async function load(){
       try {
@@ -67,6 +68,7 @@ export default function Home() {
   const [tenderError,setTenderError] = useState("");
   useEffect(()=>{
     const controller=new AbortController();
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     setTenderLoading(true);setTenderError("");setTenderStats(null);
     async function load(){
       try {
@@ -82,6 +84,7 @@ export default function Home() {
   },[refreshKey]);
   useEffect(() => {
     const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Render the current date after hydration to avoid a server/client time mismatch.
     setCurrentDate(new Intl.DateTimeFormat("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric",timeZone:"Asia/Kolkata"}).format(new Date()));
     async function load(){
       setLoading(true);

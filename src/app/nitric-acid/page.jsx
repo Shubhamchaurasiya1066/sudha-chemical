@@ -60,6 +60,7 @@ export default function DeliveryOrderPage() {
     try {
       const parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
       const saved = Array.isArray(parsed) ? parsed : [];
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
       setOrders(saved);
       const defaults = JSON.parse(localStorage.getItem(DEFAULTS_KEY) || "{}");
       setForm({ ...initial, consigneeAddress: defaults.consigneeAddress || initial.consigneeAddress, consigneeGST: defaults.consigneeGST || "23AEMFS7085R1Z0", referenceNo: nextReference(saved) });

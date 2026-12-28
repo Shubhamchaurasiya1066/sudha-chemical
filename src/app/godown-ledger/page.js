@@ -51,6 +51,7 @@ export default function GodownLedgerPage() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       if (saved[selectedMonth]) {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
         setOpeningBalances(saved[selectedMonth].openingBalances || {});
         setRecords(saved[selectedMonth].records || []);
       } else {

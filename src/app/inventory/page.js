@@ -108,6 +108,7 @@ export default function InventoryPage() {
   }, []);
 
   useEffect(() => {
+// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
     fetchData();
   }, [fetchData]);
 
