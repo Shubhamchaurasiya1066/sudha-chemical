@@ -36,6 +36,13 @@ Last updated: 2026-12-29
 - Frontend product identity regression tests: 2 passed.
 - Browser automation was not available because Playwright is not installed and no browser test tooling is configured; browser smoke testing remains a human/deployment requirement.
 
+## Phase 5 database integration
+
+- Verified PostgreSQL 19 test database identity and local host.
+- Verified UUID foreign keys and mapped/legacy partial unique indexes on monthly closing.
+- Verified `product_id` UUID types across purchase, sales, dispatch, ledger, and monthly closing tables.
+- No migrations or schema changes were applied.
+
 ## Verification
 
 - Full tests: 112 passed, 0 failed.
