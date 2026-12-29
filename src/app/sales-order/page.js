@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const companies = [
     "Sudha Chemical Company",
@@ -59,7 +60,7 @@ export default function SalesOrderPage() {
     // Stock States
     const [stockData, setStockData] = useState([]);
     const [loadingStock, setLoadingStock] = useState(true);
-    const [savedOrders, setSavedOrders] = useState([]);
+    const [savedOrderOptions, setSavedOrderOptions] = useState({ manufacturers: [], places: [] });
     const [customManufacturer, setCustomManufacturer] = useState(false);
     const [customPlace, setCustomPlace] = useState(false);
 
@@ -86,15 +87,15 @@ export default function SalesOrderPage() {
     }, []);
 
     useEffect(() => {
-        fetch('/api/sales-orders').then((res) => res.json()).then((data) => {
-            if (data.orders) setSavedOrders(data.orders);
+        fetch('/api/sales-orders?options=1').then((res) => res.json()).then((data) => {
+            if (data.options) setSavedOrderOptions(data.options);
         }).catch(() => {});
     }, []);
 
     // Derived dropdown options from stock
     const uniqueManufacturers = Array.from(new Set([
         ...stockData.map(s => s.manufacturer),
-        ...savedOrders.map((order) => order.manufacturerName),
+        ...savedOrderOptions.manufacturers,
     ])).filter(Boolean);
     
     const manufacturerStock = form.manufacturerName
@@ -103,7 +104,7 @@ export default function SalesOrderPage() {
 
     const availablePlaces = Array.from(new Set([
         ...manufacturerStock.map((stock) => stock.place),
-        ...savedOrders.filter((order) => order.manufacturerName === form.manufacturerName).map((order) => order.place),
+        ...(savedOrderOptions.destinationsByManufacturer?.[form.manufacturerName] || []),
     ])).filter(Boolean);
 
     // Manufacturer select hote hi products dikhao. Place select hone ke baad
@@ -593,23 +594,8 @@ export default function SalesOrderPage() {
                                 />
 
                                 <div>
-                                    <label htmlFor="itemName" className="mb-2 block text-sm font-semibold text-slate-700">
-                                        Item / Chemical Name <span className="text-red-500">*</span>
-                                    </label>
-                                    <select
-                                        id="itemName"
-                                        name="itemName"
-                                        value={form.itemName}
-                                        onChange={updateField}
-                                        className={`w-full rounded-xl border bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 ${errors.itemName ? "border-red-400" : "border-slate-200"}`}
-                                    >
-                                        <option value="">Select chemical / product</option>
-                                        {availableItems.map((i) => (
-                                            <option key={`${i.itemName}-${i.unit}`} value={i.itemName}>
-                                                {i.itemName} ({i.unit})
-                                            </option>
-                                        ))}
-                                    </select>
+                                    <SmartProductSelector key={form.itemName} name="itemName" label="Item / Chemical Name" required value={form.itemName}
+                                        onChange={(itemName) => updateField({ target: { name: "itemName", value: itemName } })} />
                                     {errors.itemName && <p className="mt-1 text-xs text-red-600">{errors.itemName}</p>}
                                 </div>
 

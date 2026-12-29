@@ -13,7 +13,7 @@ const lockSource = await readFile(
   new URL('../src/lib/inventory-period-lock.js', import.meta.url),
   'utf8'
 );
-const lockStart = lockSource.indexOf('export async function lockInventoryCompanies');
+const lockStart = lockSource.indexOf('function normalizeCompanyCode');
 const lockEnd = lockSource.indexOf('export async function assertInventoryPeriodsOpen', lockStart);
 const locking = new Function(
   "const COMPANIES = ['SCC', 'SCP', 'NAG', 'NAB'];\n" +
@@ -92,7 +92,7 @@ test('Adjustment POST inserts OUT entries inside a transaction without a Physica
 
   assert.match(handler, /await transaction\(async \(run\)/);
   assert.match(handler, /INSERT INTO inventory_ledger/);
-  assert.match(handler, /adjustment_type === 'IN' \? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT'/);
+  assert.match(handler, /adjustment_type\s*===\s*'IN'[\s\S]*?'ADJUSTMENT_IN'[\s\S]*?'ADJUSTMENT_OUT'/);
   assert.doesNotMatch(handler, /getPhysicalStock|physical_qty|negative Physical Stock/i);
 });
 
@@ -136,8 +136,8 @@ test('reservation SQL excludes every status except Pending', async () => {
 
 test('canonical bucket keys normalize company, item spacing/case and unit', () => {
   assert.equal(
-    inventoryBucketKey({ companyCode: ' scc ', itemName: ' Sulphuric   Acid ', unit: 'kg' }),
-    'SCC|sulphuric acid|KG'
+    inventoryBucketKey({ companyCode: ' scc ', productId: '11111111-1111-1111-1111-111111111111', itemName: ' Sulphuric   Acid ', unit: 'kg' }),
+    'SCC|P:11111111-1111-1111-1111-111111111111|KG'
   );
 });
 
@@ -160,7 +160,10 @@ test('company and bucket advisory locks are deduplicated and acquired in sorted 
     'inventory-period:NAG',
     'inventory-period:SCC',
     'inventory-period:SCP',
+    'inventory-bucket:NAG|L:Urea|MT',
     'inventory-bucket:NAG|urea|MT',
+    'inventory-bucket:SCC|L: Caustic  Soda |KG',
+    'inventory-bucket:SCC|L:caustic soda|KG',
     'inventory-bucket:SCC|caustic soda|KG',
   ]);
 });

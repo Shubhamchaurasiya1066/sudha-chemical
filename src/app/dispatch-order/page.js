@@ -4,19 +4,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
-const ITEM_OPTIONS = [
-  "Sulphuric Acid (98%)",
-  "Hydrochloric Acid (30-33%)",
-  "Nitric Acid",
-  "Phosphoric Acid",
-  "Acetic Acid",
-  "Caustic Soda Lye",
-  "Soda Ash",
-  "Caustic Soda Flakes",
-  "Citric Acid",
-  "Oleum(23%)",
-];
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const COMPANIES = [
   { code: "SCC", name: "SUDHA CHEMICAL COMPANY" },
@@ -48,91 +36,6 @@ const PAYMENT_TERM_OPTIONS = [
 
 const INVENTORY_UNITS = ["L", "KG", "MT", "BAG"];
 
-function SearchableSelect({
-  options,
-  value,
-  onChange,
-  placeholder = "Search item...",
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const wrapperRef = useRef(null);
-
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(event.target)
-      ) {
-        setIsOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleClickOutside);
-
-    return () =>
-      document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const filteredOptions = options.filter((opt) =>
-    opt.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  return (
-    <div className="relative" ref={wrapperRef}>
-      <div
-        className="w-full cursor-pointer flex justify-between items-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500"
-        onClick={() => {
-          setIsOpen(!isOpen);
-          setSearchTerm("");
-        }}
-      >
-        <span className={value ? "text-slate-800" : "text-slate-400"}>
-          {value || placeholder}
-        </span>
-
-        <span className="text-slate-400 text-xs">▼</span>
-      </div>
-
-      {isOpen && (
-        <div className="absolute z-50 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
-          <div className="p-2 border-b border-slate-100 sticky top-0 bg-white rounded-t-xl">
-            <input
-              type="text"
-              autoFocus
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Type to search..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <ul className="max-h-48 overflow-y-auto p-1">
-            {filteredOptions.length === 0 ? (
-              <li className="px-3 py-2 text-sm text-slate-400">
-                No items found
-              </li>
-            ) : (
-              filteredOptions.map((opt) => (
-                <li
-                  key={opt}
-                  onClick={() => {
-                    onChange(opt);
-                    setIsOpen(false);
-                  }}
-                  className="cursor-pointer rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
-                >
-                  {opt}
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
 const initialForm = {
   companyCode: "",
   salesOrderId: "",
@@ -155,6 +58,25 @@ const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10";
 
 const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
+const PENDING_DISPATCH_REQUEST_STORAGE_KEY = "sudha.dispatch.pending-create.v1";
+const DISPATCH_REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function hashDispatchPayload(serializedPayload) {
+  const bytes = new TextEncoder().encode(serializedPayload);
+  const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function createDispatchRequestId() {
+  if (window.crypto.randomUUID) return window.crypto.randomUUID();
+  const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 export default function DispatchOrderPage() {
   const router = useRouter();
@@ -173,6 +95,8 @@ export default function DispatchOrderPage() {
   const [salesOrders, setSalesOrders] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const ordersRequestRef = useRef(null);
+  const createSubmissionInFlightRef = useRef(false);
+  const pendingCreateRequestRef = useRef(null);
 
   const fetchOrders = useCallback(async () => {
     ordersRequestRef.current?.abort();
@@ -224,7 +148,8 @@ export default function DispatchOrderPage() {
 
   async function loadLinkedSale(salesOrderId, prefill = true) {
     try {
-      const res = await fetch("/api/sales-orders");
+      const salesOrderQuery = salesOrderId ? `?id=${encodeURIComponent(salesOrderId)}` : "?dispatchOptions=1";
+      const res = await fetch(`/api/sales-orders${salesOrderQuery}`);
       const data = await res.json();
 
       if (!res.ok || !Array.isArray(data.orders)) {
@@ -389,6 +314,9 @@ export default function DispatchOrderPage() {
   }
 
   async function saveOrder() {
+    const isCreate = !editingId;
+    if (isCreate && createSubmissionInFlightRef.current) return;
+    if (isCreate) createSubmissionInFlightRef.current = true;
     setIsSaving(true);
 
     const baseAmount = Number(form.qty) * Number(form.rate);
@@ -405,6 +333,35 @@ export default function DispatchOrderPage() {
     };
 
     try {
+      const serializedPayload = JSON.stringify(payload);
+      let idempotencyKey = null;
+      if (isCreate) {
+        const payloadHash = await hashDispatchPayload(serializedPayload);
+        let pending = pendingCreateRequestRef.current;
+        if (!pending) {
+          try {
+            pending = JSON.parse(
+              window.sessionStorage.getItem(PENDING_DISPATCH_REQUEST_STORAGE_KEY) || "null"
+            );
+          } catch {
+            pending = null;
+          }
+        }
+        if (!pending || pending.payloadHash !== payloadHash || !DISPATCH_REQUEST_ID_PATTERN.test(pending.requestId || "")) {
+          pending = { requestId: createDispatchRequestId(), payloadHash };
+        }
+        pendingCreateRequestRef.current = pending;
+        idempotencyKey = pending.requestId;
+        try {
+          window.sessionStorage.setItem(
+            PENDING_DISPATCH_REQUEST_STORAGE_KEY,
+            JSON.stringify(pending)
+          );
+        } catch {
+          // The in-memory key remains stable for retries during this page session.
+        }
+      }
+
       let res;
 
       if (editingId) {
@@ -422,14 +379,23 @@ export default function DispatchOrderPage() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "Idempotency-Key": idempotencyKey,
           },
-          body: JSON.stringify(payload),
+          body: serializedPayload,
         });
       }
 
       const data = await res.json();
 
       if (res.ok && data.success) {
+        if (isCreate) {
+          pendingCreateRequestRef.current = null;
+          try {
+            window.sessionStorage.removeItem(PENDING_DISPATCH_REQUEST_STORAGE_KEY);
+          } catch {
+            // Session storage may be unavailable; the in-memory pending key is cleared.
+          }
+        }
         await fetchOrders();
 
         const returnToSale = Boolean(form.salesOrderId) && !editingId;
@@ -451,6 +417,7 @@ export default function DispatchOrderPage() {
       console.error(err);
       alert("Network error while saving order.");
     } finally {
+      if (isCreate) createSubmissionInFlightRef.current = false;
       setIsSaving(false);
     }
   }
@@ -998,22 +965,11 @@ export default function DispatchOrderPage() {
                   {form.itemName}
                 </div>
               ) : (
-                <SearchableSelect
-                  options={ITEM_OPTIONS}
-                  value={form.itemName}
-                  onChange={(val) => {
-                    setForm((prev) => ({
-                      ...prev,
-                      itemName: val,
-                    }));
-
-                    setErrors((prev) => ({
-                      ...prev,
-                      itemName: "",
-                    }));
-                  }}
-                  placeholder="Search item..."
-                />
+                <SmartProductSelector key={form.itemName} name="itemName" label="" required value={form.itemName}
+                  onChange={(itemName) => {
+                    setForm((previous) => ({ ...previous, itemName }));
+                    setErrors((previous) => ({ ...previous, itemName: "" }));
+                  }} />
               )}
 
               {errors.itemName && (

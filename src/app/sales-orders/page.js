@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const companies = [
     "Sudha Chemical Company", "Sudha Core Chemical Pvt. Ltd.",
@@ -100,25 +101,39 @@ export default function SalesOrdersPage() {
     const [editForm, setEditForm] = useState({});
     const [ready, setReady] = useState(false);
     const [notice, setNotice] = useState("");
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [totalRecords, setTotalRecords] = useState(0);
+    const [totalPages, setTotalPages] = useState(0);
+    const [refreshKey, setRefreshKey] = useState(0);
 
     // ✅ 1. Database se fetch karo
     useEffect(() => {
-        fetchOrders();
-    }, []);
-
-    async function fetchOrders() {
-        try {
-            setReady(false);
-            const res = await fetch('/api/sales-orders');
-            const data = await res.json();
-            if (data.orders) {
+        const controller = new AbortController();
+        async function fetchOrders() {
+            try {
+                setReady(false);
+                const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+                if (search.trim()) params.set("search", search.trim());
+                const res = await fetch(`/api/sales-orders?${params}`, { signal: controller.signal });
+                const data = await res.json();
+                if (!res.ok || !Array.isArray(data.orders)) throw new Error(data.error || "Failed to load sales orders.");
                 setOrders(data.orders);
+                setTotalRecords(Number(data.pagination?.totalRecords) || 0);
+                setTotalPages(Number(data.pagination?.totalPages) || 0);
+                if (data.pagination?.page && data.pagination.page !== page) setPage(data.pagination.page);
+            } catch (error) {
+                if (error.name !== "AbortError") setNotice("Failed to load sales orders.");
+            } finally {
+                if (!controller.signal.aborted) setReady(true);
             }
-        } catch {
-            setNotice("Failed to load sales orders.");
-        } finally {
-            setReady(true);
         }
+        fetchOrders();
+        return () => controller.abort();
+    }, [page, pageSize, search, refreshKey]);
+
+    function refreshOrders() {
+        setRefreshKey((value) => value + 1);
     }
 
     useEffect(() => {
@@ -127,18 +142,7 @@ export default function SalesOrdersPage() {
         return () => window.clearTimeout(timeoutId);
     }, [notice]);
 
-    const filteredOrders = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        return orders.filter((order) => {
-            const searchable = [
-                order.orderNumber, order.orderDate, order.companyName, order.manufacturerName,
-                order.customerName, order.customerNumber, order.emailId, order.purchaseNumber, order.shippingAddress, order.itemName,
-                order.place, order.brokerName, order.otherPersonName, order.filledBy,
-                getQuantity(order),
-            ].join(" ").toLowerCase();
-            return searchable.includes(query);
-        }).sort((a, b) => Number(b.serialNo) - Number(a.serialNo));
-    }, [orders, search]);
+    const filteredOrders = orders;
 
     const editFormDestinations = getDestinationsForManufacturer(editForm.manufacturerName);
 
@@ -150,7 +154,7 @@ export default function SalesOrdersPage() {
             const data = await res.json();
             if (res.ok) {
                 setNotice(`Sales Order #${order.orderNumber} deleted.`);
-                fetchOrders();
+                refreshOrders();
             } else {
                 setNotice(data.error || "Failed to delete order.");
             }
@@ -201,7 +205,7 @@ export default function SalesOrdersPage() {
                 setEditingOrder(null);
                 setEditForm({});
                 setNotice(`Sales Order #${editingOrder.orderNumber} updated successfully.`);
-                fetchOrders();
+                refreshOrders();
             } else {
                 setNotice(data.error || "Failed to update order in database.");
             }
@@ -288,11 +292,11 @@ export default function SalesOrdersPage() {
                 <div className="mb-6 grid gap-4 sm:grid-cols-2">
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <p className="text-sm font-medium text-slate-500">Total Sales Orders</p>
-                        <p className="mt-2 text-3xl font-black text-slate-950">{ready ? orders.length : "—"}</p>
+                        <p className="mt-2 text-3xl font-black text-slate-950">{ready ? totalRecords : "—"}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <p className="text-sm font-medium text-slate-500">Matching Results</p>
-                        <p className="mt-2 text-3xl font-black text-blue-700">{ready ? filteredOrders.length : "—"}</p>
+                        <p className="text-sm font-medium text-slate-500">Visible on This Page</p>
+                        <p className="mt-2 text-3xl font-black text-blue-700">{ready ? orders.length : "—"}</p>
                     </div>
                 </div>
 
@@ -303,7 +307,7 @@ export default function SalesOrdersPage() {
                             <p className="mt-1 text-sm text-slate-500">Track ordered, dispatched and remaining quantities. Stock reduces only after dispatch.</p>
                         </div>
                         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, company, item..." className={inputClass + " sm:min-w-64"} />
+                            <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer, company, item..." className={inputClass + " sm:min-w-64"} />
                             <button onClick={() => downloadCSV(filteredOrders)} disabled={filteredOrders.length === 0} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Export CSV ↓</button>
                         </div>
                     </div>
@@ -312,8 +316,8 @@ export default function SalesOrdersPage() {
                         <div className="p-12 text-center text-sm text-slate-500">Loading sales orders...</div>
                     ) : filteredOrders.length === 0 ? (
                         <div className="px-6 py-16 text-center">
-                            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-3xl">{orders.length === 0 ? "▤" : "⌕"}</div>
-                            <h3 className="mt-5 text-lg font-bold">{orders.length === 0 ? "No sales orders yet" : "No matching orders"}</h3>
+                            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-3xl">{search ? "⌕" : "▤"}</div>
+                            <h3 className="mt-5 text-lg font-bold">{search ? "No matching orders" : "No sales orders yet"}</h3>
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -379,6 +383,19 @@ export default function SalesOrdersPage() {
                             </table>
                         </div>
                     )}
+                    <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-sm text-slate-600">{totalRecords} matching records · Page {page} of {Math.max(totalPages, 1)}</p>
+                        <div className="flex items-center gap-3">
+                            <label className="flex items-center gap-2 text-sm text-slate-600">Rows
+                                <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-2">
+                                    {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                                </select>
+                            </label>
+                            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={!ready || page <= 1} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40">Previous</button>
+                            <span className="text-sm font-semibold text-slate-700">{page} / {Math.max(totalPages, 1)}</span>
+                            <button type="button" onClick={() => setPage((value) => Math.min(Math.max(totalPages, 1), value + 1))} disabled={!ready || page >= totalPages} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40">Next</button>
+                        </div>
+                    </div>
                 </section>
             </div>
 
@@ -397,7 +414,7 @@ export default function SalesOrdersPage() {
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Manufacturer / Trader</span><input list="sales-order-manufacturers" value={editForm.manufacturerName || ""} onChange={(e) => setEditForm({ ...editForm, manufacturerName: e.target.value, place: "" })} placeholder="Select or add manufacturer / trader" className={inputClass} /><datalist id="sales-order-manufacturers">{manufacturerOptions.map((m) => <option key={m} value={m} />)}</datalist></label>
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Destination</span><input list="sales-order-destinations" value={editForm.place || ""} onChange={(e) => setEditForm({ ...editForm, place: e.target.value })} placeholder="Select or add destination" className={inputClass} /><datalist id="sales-order-destinations">{editFormDestinations.map((dest) => <option key={dest} value={dest} />)}</datalist></label>
                                 {[["customerName", "Customer Name"], ["customerAddress", "Customer Address"], ["customerNumber", "Customer Number"], ["emailId", "Customer Email"], ["purchaseNumber", "Purchase Number"], ["shippingAddress", "Shipping Address"], ["itemName", "Item Name"], ["rate", "Rate"], ["freight", "Freight"], ["exFor", "Ex/For"], ["paymentTerms", "Payment Terms"], ["filledBy", "Form Filled By"], ["brokerName", "Broker Name"], ["brokerContactNumber", "Broker Contact Number"], ["brokerEmailId", "Broker Email"], ["otherPersonName", "Other Person Name"]].map(([key, label]) => (
-                                    <label key={key} className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">{label}</span>{key === "shippingAddress" ? <textarea rows={2} value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} className={inputClass} /> : <input value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} type={key === "rate" || key === "freight" ? "number" : "text"} className={inputClass} />}</label>
+                                    <label key={key} className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">{label}</span>{key === "itemName" ? <SmartProductSelector key={editForm.itemName} name="itemName" label="" required value={editForm.itemName || ""} onChange={(itemName) => setEditForm((previous) => ({ ...previous, itemName }))} /> : key === "shippingAddress" ? <textarea rows={2} value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} className={inputClass} /> : <input value={editForm[key] ?? ""} onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })} type={key === "rate" || key === "freight" ? "number" : "text"} className={inputClass} />}</label>
                                 ))}
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">Quantity</span><div className="flex gap-2"><input required value={editForm.qty ?? ""} onChange={(e) => setEditForm({ ...editForm, qty: e.target.value })} className={inputClass} /><select value={editForm.qtyUnit || "KG"} onChange={(e) => setEditForm({ ...editForm, qtyUnit: e.target.value })} className={inputClass + " max-w-28"}>{[["L", "L"], ["KG", "KG"], ["MT", "MT"], ["BAG", "BAG"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div></label>
                                 <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-600">GST Setting</span><select value={String(editForm.gstExtra !== false)} onChange={(e) => setEditForm({ ...editForm, gstExtra: e.target.value === "true" })} className={inputClass}><option value="true">Rate + GST Extra</option><option value="false">No GST Extra</option></select></label>

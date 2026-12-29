@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { monthlyClosingBucketKey } from "@/lib/monthly-closing-identity.mjs";
 
 const MONTHS = [
   "January", "February", "March", "April",
@@ -441,7 +442,7 @@ export default function MonthlyClosingPage() {
                 <tbody className="divide-y divide-slate-100">
                   {records.map((record) => (
                     <tr
-                      key={record.id}
+                      key={monthlyClosingBucketKey(record)}
                       className="transition hover:bg-slate-50"
                     >
                       <td className="whitespace-nowrap px-4 py-4">

@@ -3,6 +3,7 @@ import { query, transaction } from '@/lib/db';
 import { lockInventoryCompanies } from '@/lib/inventory-period-lock';
 import { requireAuth } from '@/lib/requireAuth';
 import { NextResponse } from 'next/server';
+import { validatePreviousMonthlyClosingBuckets } from '@/lib/monthly-closing-identity.mjs';
 
 const COMPANIES = {
   SCC: 'SUDHA CHEMICAL COMPANY',
@@ -60,13 +61,16 @@ function getMonthDetails(yearValue, monthValue) {
   };
 }
 
-async function validatePreviousMonth(run, details) {
-  const { year, month, previousYear, previousMonth } = details;
-  const previousStatus = await run(
+async function validatePreviousMonth(run, details, targetBuckets) {
+  const { previousYear, previousMonth } = details;
+  const previousRows = await run(
     `
       SELECT
-        COUNT(*) AS total,
-        COUNT(*) FILTER (WHERE is_locked = TRUE) AS locked_total
+        company_code,
+        product_id,
+        item_name,
+        unit,
+        is_locked
       FROM inventory_monthly_closings
       WHERE closing_year = $1
         AND closing_month = $2
@@ -74,54 +78,12 @@ async function validatePreviousMonth(run, details) {
     [previousYear, previousMonth]
   );
 
-  const previousTotal = Number(previousStatus[0]?.total || 0);
-  const previousLockedTotal = Number(
-    previousStatus[0]?.locked_total || 0
-  );
-
-  if (previousTotal > 0 && previousTotal !== previousLockedTotal) {
-    const error = new Error(
-      `Previous month (${String(previousMonth).padStart(2, '0')}/${previousYear}) is not completely locked. Please lock the previous month first.`
-    );
-    error.status = 409;
-    throw error;
-  }
-
-  if (previousTotal === 0) {
-    const otherClosings = await run(
-      `
-        SELECT COUNT(*) AS total
-        FROM inventory_monthly_closings
-        WHERE closing_year <> $1
-          OR closing_month <> $2
-      `,
-      [year, month]
-    );
-
-    if (Number(otherClosings[0]?.total || 0) > 0) {
-      const error = new Error(
-        `Previous month (${String(previousMonth).padStart(2, '0')}/${previousYear}) has no closing, but closing history exists for another month. A month cannot be skipped or initialized out of order.`
-      );
-      error.status = 409;
-      throw error;
-    }
-
-    const configuredInitialMonth = process.env.INVENTORY_INITIAL_CLOSING_MONTH;
-    const requestedMonth = `${year}-${String(month).padStart(2, '0')}`;
-
-    if (
-      !/^\d{4}-(0[1-9]|1[0-2])$/.test(configuredInitialMonth || '') ||
-      configuredInitialMonth !== requestedMonth
-    ) {
-      const error = new Error(
-        `No previous month closing exists. The first closing is allowed only for INVENTORY_INITIAL_CLOSING_MONTH (${configuredInitialMonth || 'not configured'}).`
-      );
-      error.status = 409;
-      throw error;
-    }
-  }
-
-  return { hasPreviousClosing: previousTotal > 0 };
+  validatePreviousMonthlyClosingBuckets({
+    targetBuckets,
+    previousBuckets: previousRows,
+    previousYear,
+    previousMonth,
+  });
 }
 
 function formatRows(rows) {
@@ -129,6 +91,7 @@ function formatRows(rows) {
     id: row.id,
     companyCode: row.company_code,
     companyName: COMPANIES[row.company_code] || row.company_code,
+    productId: row.product_id || null,
     itemName: row.item_name,
     unit: row.unit,
 
@@ -182,6 +145,7 @@ export async function GET(request) {
         SELECT
           id,
           company_code,
+          product_id,
           item_name,
           unit,
           closing_year,
@@ -265,18 +229,51 @@ export async function POST(request) {
         );
       }
 
-      const { hasPreviousClosing } = await validatePreviousMonth(run, {
+      const targetBucketRows = await run(
+        `
+          SELECT company_code, product_id, item_name, unit
+          FROM inventory_ledger
+          WHERE unit = ANY($1::text[])
+            AND company_code = ANY($2::text[])
+            AND transaction_date <= $3::date
+
+          UNION
+
+          SELECT company_code, product_id, item_name, qty_unit AS unit
+          FROM sales_orders
+          WHERE status = 'Pending'
+            AND qty_unit = ANY($1::text[])
+            AND company_code = ANY($2::text[])
+
+          UNION
+
+          SELECT company_code, product_id, item_name, unit
+          FROM inventory_monthly_closings
+          WHERE closing_year = $4
+            AND closing_month = $5
+        `,
+        [
+          VALID_UNITS,
+          Object.keys(COMPANIES),
+          monthEnd,
+          previousYear,
+          previousMonth,
+        ]
+      );
+
+      await validatePreviousMonth(run, {
         year,
         month,
         previousYear,
         previousMonth,
-      });
+      }, targetBucketRows);
 
       const rows = await run(
         `
           WITH ledger_summary AS (
             SELECT
               company_code,
+              product_id,
               item_name,
               unit,
 
@@ -345,6 +342,7 @@ export async function POST(request) {
 
             GROUP BY
               company_code,
+              product_id,
               item_name,
               unit
           ),
@@ -361,6 +359,7 @@ export async function POST(request) {
           reservation_totals AS (
             SELECT
               s.company_code,
+              s.product_id,
               s.item_name,
               s.qty_unit AS unit,
 
@@ -385,6 +384,7 @@ export async function POST(request) {
 
             GROUP BY
               s.company_code,
+              s.product_id,
               s.item_name,
               s.qty_unit
           ),
@@ -392,6 +392,7 @@ export async function POST(request) {
           previous_closing AS (
             SELECT
               company_code,
+              product_id,
               item_name,
               unit,
               physical_closing_qty
@@ -401,9 +402,10 @@ export async function POST(request) {
               AND is_locked = TRUE
           ),
 
-          all_products AS (
+          all_buckets AS (
             SELECT
               company_code,
+              product_id,
               item_name,
               unit
             FROM ledger_summary
@@ -412,6 +414,7 @@ export async function POST(request) {
 
             SELECT
               company_code,
+              product_id,
               item_name,
               unit
             FROM reservation_totals
@@ -420,14 +423,44 @@ export async function POST(request) {
 
             SELECT
               company_code,
+              product_id,
               item_name,
               unit
             FROM previous_closing
           ),
 
+          all_products AS (
+            SELECT
+              company_code,
+              product_id,
+              MIN(item_name) AS item_name,
+              unit
+            FROM all_buckets
+            WHERE product_id IS NOT NULL
+            GROUP BY
+              company_code,
+              product_id,
+              unit
+
+            UNION ALL
+
+            SELECT
+              company_code,
+              NULL AS product_id,
+              item_name,
+              unit
+            FROM all_buckets
+            WHERE product_id IS NULL
+            GROUP BY
+              company_code,
+              item_name,
+              unit
+          ),
+
           closing_data AS (
             SELECT
               p.company_code,
+              p.product_id,
               p.item_name,
               p.unit,
 
@@ -482,22 +515,36 @@ export async function POST(request) {
 
             LEFT JOIN ledger_summary l
               ON l.company_code = p.company_code
-              AND l.item_name = p.item_name
               AND l.unit = p.unit
+              AND (
+                (l.product_id IS NOT NULL AND l.product_id = p.product_id)
+                OR
+                (l.product_id IS NULL AND p.product_id IS NULL AND l.item_name = p.item_name)
+              )
 
             LEFT JOIN reservation_totals r
               ON r.company_code = p.company_code
-              AND r.item_name = p.item_name
               AND r.unit = p.unit
+              AND (
+                (r.product_id IS NOT NULL AND r.product_id = p.product_id)
+                OR
+                (r.product_id IS NULL AND p.product_id IS NULL AND r.item_name = p.item_name)
+              )
 
             LEFT JOIN previous_closing pc
               ON pc.company_code = p.company_code
-              AND pc.item_name = p.item_name
               AND pc.unit = p.unit
-          )
+              AND (
+                (pc.product_id IS NOT NULL AND pc.product_id = p.product_id)
+                OR
+                (pc.product_id IS NULL AND p.product_id IS NULL AND pc.item_name = p.item_name)
+              )
+          ),
 
-          INSERT INTO inventory_monthly_closings (
+          mapped_insert AS (
+            INSERT INTO inventory_monthly_closings (
             company_code,
+            product_id,
             item_name,
             unit,
             closing_year,
@@ -513,8 +560,9 @@ export async function POST(request) {
             is_locked
           )
 
-          SELECT
+            SELECT
             company_code,
+            product_id,
             item_name,
             unit,
             $5,
@@ -528,30 +576,98 @@ export async function POST(request) {
             reserved_closing_qty,
             available_closing_qty,
             FALSE
-          FROM closing_data
+            FROM closing_data
+            WHERE product_id IS NOT NULL
 
-          ON CONFLICT (
-            company_code,
-            item_name,
-            unit,
-            closing_year,
-            closing_month
+            ON CONFLICT (
+              company_code,
+              product_id,
+              unit,
+              closing_year,
+              closing_month
+            ) WHERE product_id IS NOT NULL
+
+            DO UPDATE SET
+              item_name = EXCLUDED.item_name,
+              opening_qty = EXCLUDED.opening_qty,
+              purchase_qty = EXCLUDED.purchase_qty,
+              adjustment_in_qty = EXCLUDED.adjustment_in_qty,
+              dispatch_qty = EXCLUDED.dispatch_qty,
+              adjustment_out_qty = EXCLUDED.adjustment_out_qty,
+              physical_closing_qty = EXCLUDED.physical_closing_qty,
+              reserved_closing_qty = EXCLUDED.reserved_closing_qty,
+              available_closing_qty = EXCLUDED.available_closing_qty,
+              updated_at = CURRENT_TIMESTAMP
+
+            WHERE inventory_monthly_closings.is_locked = FALSE
+
+            RETURNING *
+          ),
+
+          legacy_insert AS (
+            INSERT INTO inventory_monthly_closings (
+              company_code,
+              product_id,
+              item_name,
+              unit,
+              closing_year,
+              closing_month,
+              opening_qty,
+              purchase_qty,
+              adjustment_in_qty,
+              dispatch_qty,
+              adjustment_out_qty,
+              physical_closing_qty,
+              reserved_closing_qty,
+              available_closing_qty,
+              is_locked
+            )
+            SELECT
+              company_code,
+              product_id,
+              item_name,
+              unit,
+              $5,
+              $6,
+              opening_qty,
+              purchase_qty,
+              adjustment_in_qty,
+              dispatch_qty,
+              adjustment_out_qty,
+              physical_closing_qty,
+              reserved_closing_qty,
+              available_closing_qty,
+              FALSE
+            FROM closing_data
+            WHERE product_id IS NULL
+
+            ON CONFLICT (
+              company_code,
+              item_name,
+              unit,
+              closing_year,
+              closing_month
+            ) WHERE product_id IS NULL
+
+            DO UPDATE SET
+              opening_qty = EXCLUDED.opening_qty,
+              purchase_qty = EXCLUDED.purchase_qty,
+              adjustment_in_qty = EXCLUDED.adjustment_in_qty,
+              dispatch_qty = EXCLUDED.dispatch_qty,
+              adjustment_out_qty = EXCLUDED.adjustment_out_qty,
+              physical_closing_qty = EXCLUDED.physical_closing_qty,
+              reserved_closing_qty = EXCLUDED.reserved_closing_qty,
+              available_closing_qty = EXCLUDED.available_closing_qty,
+              updated_at = CURRENT_TIMESTAMP
+
+            WHERE inventory_monthly_closings.is_locked = FALSE
+
+            RETURNING *
           )
 
-          DO UPDATE SET
-            opening_qty = EXCLUDED.opening_qty,
-            purchase_qty = EXCLUDED.purchase_qty,
-            adjustment_in_qty = EXCLUDED.adjustment_in_qty,
-            dispatch_qty = EXCLUDED.dispatch_qty,
-            adjustment_out_qty = EXCLUDED.adjustment_out_qty,
-            physical_closing_qty = EXCLUDED.physical_closing_qty,
-            reserved_closing_qty = EXCLUDED.reserved_closing_qty,
-            available_closing_qty = EXCLUDED.available_closing_qty,
-            updated_at = CURRENT_TIMESTAMP
-
-          WHERE inventory_monthly_closings.is_locked = FALSE
-
-          RETURNING *
+          SELECT * FROM mapped_insert
+          UNION ALL
+          SELECT * FROM legacy_insert
         `,
         [
           monthStart,
@@ -562,7 +678,7 @@ export async function POST(request) {
           month,
           previousYear,
           previousMonth,
-          hasPreviousClosing,
+          true,
         ]
       );
 
@@ -612,7 +728,6 @@ export async function PATCH(request) {
 
     const result = await transaction(async (run) => {
       await lockInventoryCompanies(run, Object.keys(COMPANIES));
-      await validatePreviousMonth(run, details);
 
       const records = await run(
         `
@@ -638,6 +753,22 @@ export async function PATCH(request) {
           'No closing records found. Generate monthly closing first.'
         );
       }
+
+      const targetBuckets = await run(
+        `
+          SELECT
+            company_code,
+            product_id,
+            item_name,
+            unit
+          FROM inventory_monthly_closings
+          WHERE closing_year = $1
+            AND closing_month = $2
+        `,
+        [year, month]
+      );
+
+      await validatePreviousMonth(run, details, targetBuckets);
 
       if (lockedTotal === total) {
         return [];

@@ -65,8 +65,8 @@ test('dispatch pagination metadata returns totals and clamps past-end pages', ()
 });
 
 test('dispatch list query uses parameterized pagination and deterministic ID tie-breaker', () => {
-  assert.match(routeSource, /SELECT COUNT\(\*\) AS total_records FROM dispatch_orders/);
-  assert.match(routeSource, /ORDER BY d\.created_at DESC NULLS LAST, d\.id DESC/);
+  assert.match(routeSource, /COUNT\(\*\) AS total_records[\s\S]*?FROM dispatch_orders/);
+  assert.match(routeSource, /ORDER BY\s+d\.created_at DESC NULLS LAST,\s+d\.id DESC/);
   assert.match(routeSource, /LIMIT \$1 OFFSET \$2/);
   assert.match(routeSource, /success: true,\s*orders: results\.map\(mapOrder\),\s*pagination/);
   assert.match(routeSource, /const \{ error \} = await requireAuth\(\)/);

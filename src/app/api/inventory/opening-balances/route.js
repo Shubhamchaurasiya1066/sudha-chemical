@@ -1,17 +1,23 @@
 
 import { query, transaction } from '@/lib/db';
+import { requireAuth } from '@/lib/requireAuth';
+import { NextResponse } from 'next/server';
+import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
+import {
+  normalizeInventoryUnit,
+  normalizeInventoryDate,
+} from '@/lib/inventory-validation.mjs';
 import {
   assertInventoryPeriodsOpen,
   lockInventoryCompanies,
   lockInventoryBuckets,
   assertInventoryBucketSnapshot,
 } from '@/lib/inventory-period-lock';
-import { requireAuth } from '@/lib/requireAuth';
-import { NextResponse } from 'next/server';
 import {
-  normalizeInventoryUnit,
-  normalizeInventoryDate,
-} from '@/lib/inventory-validation.mjs';
+  openingBalancePaginationMetadata,
+  openingBalanceSearchPattern,
+  parseOpeningBalancePagination,
+} from '@/lib/opening-balance-pagination.mjs';
 
 const COMPANIES = {
   SCC: 'SUDHA CHEMICAL COMPANY',
@@ -21,15 +27,24 @@ const COMPANIES = {
 };
 
 function normalizeOpeningDate(value) {
-  return normalizeInventoryDate(value, 'Please provide a valid opening date.');
+  return normalizeInventoryDate(
+    value,
+    'Please provide a valid opening date.'
+  );
 }
 
 function errorResponse(message, status = 400) {
-  return NextResponse.json({ success: false, error: message }, { status });
+  return NextResponse.json(
+    { success: false, error: message },
+    { status }
+  );
 }
 
 function validatePayload(body) {
-  const companyCode = String(body.companyCode || '').trim().toUpperCase();
+  const companyCode = String(body.companyCode || '')
+    .trim()
+    .toUpperCase();
+
   const itemName = String(body.itemName || '').trim();
   const unit = normalizeInventoryUnit(body.unit);
   const quantity = Number(body.quantity);
@@ -60,6 +75,7 @@ async function saveOpeningLedger(run, opening) {
   const {
     id,
     companyCode,
+    productId,
     itemName,
     unit,
     quantity,
@@ -85,10 +101,11 @@ async function saveOpeningLedger(run, opening) {
       UPDATE inventory_ledger
       SET
         company_code = $2,
-        item_name = $3,
-        unit = $4,
-        quantity = $5,
-        transaction_date = $6,
+        product_id = $3,
+        item_name = $4,
+        unit = $5,
+        quantity = $6,
+        transaction_date = $7,
         movement = 'IN',
         transaction_type = 'OPENING',
         remarks = 'Opening Balance'
@@ -100,6 +117,7 @@ async function saveOpeningLedger(run, opening) {
     [
       String(id),
       companyCode,
+      productId || null,
       itemName,
       unit,
       quantity,
@@ -112,6 +130,7 @@ async function saveOpeningLedger(run, opening) {
       `
         INSERT INTO inventory_ledger (
           company_code,
+          product_id,
           item_name,
           transaction_type,
           movement,
@@ -122,10 +141,14 @@ async function saveOpeningLedger(run, opening) {
           source_id,
           remarks
         )
-        VALUES ($1, $2, 'OPENING', 'IN', $3, $4, $5, 'OPENING', $6, 'Opening Balance')
+        VALUES (
+          $1, $2, $3, 'OPENING', 'IN',
+          $4, $5, $6, 'OPENING', $7, 'Opening Balance'
+        )
       `,
       [
         companyCode,
+        productId || null,
         itemName,
         quantity,
         unit,
@@ -137,30 +160,138 @@ async function saveOpeningLedger(run, opening) {
 }
 
 // GET: List Opening Balances
-export async function GET() {
+export async function GET(request) {
   try {
     const { error } = await requireAuth();
     if (error) return error;
+
+    const { searchParams } = new URL(request.url);
+
+    const paginationInput =
+      parseOpeningBalancePagination(searchParams);
+
+    if (paginationInput.error) {
+      return errorResponse(paginationInput.error);
+    }
+
+    const filters = [];
+    const values = [];
+
+    const addFilter = (sql, value) => {
+      values.push(value);
+      filters.push(sql.replace('?', `$${values.length}`));
+    };
+
+    const companyCode = searchParams.get('companyCode');
+    const unit = searchParams.get('unit');
+    const dateFrom = searchParams.get('dateFrom');
+    const dateTo = searchParams.get('dateTo');
+    const search = (searchParams.get('search') || '').trim();
+
+    if (companyCode && companyCode !== 'ALL') {
+      addFilter('company_code = ?', companyCode);
+    }
+
+    if (unit) {
+      addFilter('unit = ?', normalizeInventoryUnit(unit));
+    }
+
+    if (dateFrom) {
+      addFilter(
+        'opening_date >= ?::date',
+        normalizeOpeningDate(dateFrom)
+      );
+    }
+
+    if (dateTo) {
+      addFilter(
+        'opening_date <= ?::date',
+        normalizeOpeningDate(dateTo)
+      );
+    }
+
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      return errorResponse(
+        'Start date must be on or before end date.'
+      );
+    }
+
+    if (search) {
+      values.push(openingBalanceSearchPattern(search));
+
+      filters.push(`(
+        item_name ILIKE $${values.length} ESCAPE '\\'
+        OR company_code ILIKE $${values.length} ESCAPE '\\'
+        OR CASE company_code
+          WHEN 'SCC' THEN '${COMPANIES.SCC}'
+          WHEN 'SCP' THEN '${COMPANIES.SCP}'
+          WHEN 'NAG' THEN '${COMPANIES.NAG}'
+          WHEN 'NAB' THEN '${COMPANIES.NAB}'
+          ELSE company_code
+        END ILIKE $${values.length} ESCAPE '\\'
+      )`);
+    }
+
+    const where = filters.length
+      ? `WHERE ${filters.join(' AND ')}`
+      : '';
+
+    const countRows = await query({
+      query: `
+        SELECT COUNT(*) AS total_records
+        FROM inventory_opening_balances
+        ${where}
+      `,
+      values,
+    });
+
+    const pagination = openingBalancePaginationMetadata(
+      countRows[0]?.total_records,
+      paginationInput.page,
+      paginationInput.pageSize
+    );
+
+    const offset = (pagination.page - 1) * pagination.pageSize;
 
     const rows = await query({
       query: `
         SELECT
           id,
           company_code,
+          product_id,
           item_name,
           unit,
           quantity,
           opening_date,
           created_at
         FROM inventory_opening_balances
-        ORDER BY opening_date DESC, id DESC
+        ${where}
+        ORDER BY opening_date DESC NULLS LAST, id DESC
+        LIMIT $${values.length + 1}
+        OFFSET $${values.length + 2}
+      `,
+      values: [
+        ...values,
+        pagination.pageSize,
+        offset,
+      ],
+    });
+
+    const productRows = await query({
+      query: `
+        SELECT DISTINCT item_name
+        FROM inventory_opening_balances
+        WHERE item_name IS NOT NULL
+        ORDER BY item_name
       `,
     });
 
     const openingBalances = rows.map((row) => ({
       id: row.id,
       companyCode: row.company_code,
-      companyName: COMPANIES[row.company_code] || row.company_code,
+      companyName:
+        COMPANIES[row.company_code] || row.company_code,
+      productId: row.product_id,
       itemName: row.item_name,
       unit: row.unit,
       quantity: Number(row.quantity || 0),
@@ -174,14 +305,26 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       openingBalances,
-      companies: Object.entries(COMPANIES).map(([code, name]) => ({
-        code,
-        name,
-      })),
+      pagination,
+      products: productRows.map((row) => row.item_name),
+      companies: Object.entries(COMPANIES).map(
+        ([code, name]) => ({
+          code,
+          name,
+        })
+      ),
     });
   } catch (error) {
     console.error('Opening Balance GET error:', error);
-    return errorResponse('Unable to fetch opening balances.', 500);
+
+    if (error.status) {
+      return errorResponse(error.message, error.status);
+    }
+
+    return errorResponse(
+      'Unable to fetch opening balances.',
+      500
+    );
   }
 }
 
@@ -195,27 +338,43 @@ export async function POST(request) {
     const opening = validatePayload(body);
 
     const result = await transaction(async (run) => {
-      await lockInventoryCompanies(run, [opening.companyCode]);
+      const product = await resolveActiveProductName(
+        run,
+        opening.itemName
+      );
+
+      opening.productId = product.productId;
+      opening.itemName = product.canonicalName;
+
+      await lockInventoryCompanies(run, [
+        opening.companyCode,
+      ]);
+
       await lockInventoryBuckets(run, [opening]);
-      await assertInventoryPeriodsOpen(run, [{
-        companyCode: opening.companyCode,
-        transactionDate: opening.openingDate,
-      }]);
+
+      await assertInventoryPeriodsOpen(run, [
+        {
+          companyCode: opening.companyCode,
+          transactionDate: opening.openingDate,
+        },
+      ]);
 
       const rows = await run(
         `
           INSERT INTO inventory_opening_balances (
             company_code,
+            product_id,
             item_name,
             opening_date,
             quantity,
             unit
           )
-          VALUES ($1, $2, $3, $4, $5)
+          VALUES ($1, $2, $3, $4, $5, $6)
           RETURNING id
         `,
         [
           opening.companyCode,
+          opening.productId,
           opening.itemName,
           opening.openingDate,
           opening.quantity,
@@ -253,7 +412,10 @@ export async function POST(request) {
     }
 
     if (error.code) {
-      return errorResponse('Unable to add opening balance.', 500);
+      return errorResponse(
+        'Unable to add opening balance.',
+        500
+      );
     }
 
     return errorResponse(
@@ -273,15 +435,24 @@ export async function PUT(request) {
     const id = String(body.id || '').trim();
 
     if (!/^\d+$/.test(id)) {
-      return errorResponse('Valid opening balance ID is required.');
+      return errorResponse(
+        'Valid opening balance ID is required.'
+      );
     }
 
     const opening = validatePayload(body);
 
     const snapshotRows = await query({
-      query: `SELECT id, company_code, item_name, unit
-              FROM inventory_opening_balances
-              WHERE id = $1`,
+      query: `
+        SELECT
+          id,
+          company_code,
+          product_id,
+          item_name,
+          unit
+        FROM inventory_opening_balances
+        WHERE id = $1
+      `,
       values: [id],
     });
 
@@ -292,8 +463,27 @@ export async function PUT(request) {
     const snapshot = snapshotRows[0];
 
     await transaction(async (run) => {
+      if (opening.itemName === snapshot.item_name) {
+        opening.productId = snapshot.product_id;
+        opening.itemName = snapshot.item_name;
+      } else {
+        const product = await resolveActiveProductName(
+          run,
+          opening.itemName
+        );
+
+        opening.productId = product.productId;
+
+        opening.itemName =
+          String(product.productId).toLowerCase() ===
+          String(snapshot.product_id || '').toLowerCase()
+            ? snapshot.item_name
+            : product.canonicalName;
+      }
+
       const oldBucketSnapshot = {
         companyCode: snapshot.company_code,
+        productId: snapshot.product_id,
         itemName: snapshot.item_name,
         unit: snapshot.unit,
       };
@@ -302,7 +492,11 @@ export async function PUT(request) {
         snapshot.company_code,
         opening.companyCode,
       ]);
-      await lockInventoryBuckets(run, [oldBucketSnapshot, opening]);
+
+      await lockInventoryBuckets(run, [
+        oldBucketSnapshot,
+        opening,
+      ]);
 
       const existingRows = await run(
         `
@@ -324,6 +518,7 @@ export async function PUT(request) {
         oldBucketSnapshot,
         {
           companyCode: old.company_code,
+          productId: old.product_id,
           itemName: old.item_name,
           unit: old.unit,
         },
@@ -331,12 +526,14 @@ export async function PUT(request) {
       );
 
       await run(
-        `SELECT id
-         FROM inventory_ledger
-         WHERE source_type = 'OPENING'
-           AND source_id = $1
-           AND transaction_type = 'OPENING'
-         FOR UPDATE`,
+        `
+          SELECT id
+          FROM inventory_ledger
+          WHERE source_type = 'OPENING'
+            AND source_id = $1
+            AND transaction_type = 'OPENING'
+          FOR UPDATE
+        `,
         [id]
       );
 
@@ -356,15 +553,17 @@ export async function PUT(request) {
           UPDATE inventory_opening_balances
           SET
             company_code = $2,
-            item_name = $3,
-            opening_date = $4,
-            quantity = $5,
-            unit = $6
+            product_id = $3,
+            item_name = $4,
+            opening_date = $5,
+            quantity = $6,
+            unit = $7
           WHERE id = $1
         `,
         [
           id,
           opening.companyCode,
+          opening.productId || null,
           opening.itemName,
           opening.openingDate,
           opening.quantity,
@@ -401,7 +600,10 @@ export async function PUT(request) {
     }
 
     if (error.code) {
-      return errorResponse('Unable to update opening balance.', 500);
+      return errorResponse(
+        'Unable to update opening balance.',
+        500
+      );
     }
 
     return errorResponse(
@@ -421,13 +623,22 @@ export async function DELETE(request) {
     const id = String(searchParams.get('id') || '').trim();
 
     if (!/^\d+$/.test(id)) {
-      return errorResponse('Valid opening balance ID is required.');
+      return errorResponse(
+        'Valid opening balance ID is required.'
+      );
     }
 
     const snapshotRows = await query({
-      query: `SELECT id, company_code, item_name, unit
-              FROM inventory_opening_balances
-              WHERE id = $1`,
+      query: `
+        SELECT
+          id,
+          company_code,
+          product_id,
+          item_name,
+          unit
+        FROM inventory_opening_balances
+        WHERE id = $1
+      `,
       values: [id],
     });
 
@@ -440,12 +651,18 @@ export async function DELETE(request) {
     await transaction(async (run) => {
       const bucketSnapshot = {
         companyCode: snapshot.company_code,
+        productId: snapshot.product_id,
         itemName: snapshot.item_name,
         unit: snapshot.unit,
       };
 
-      await lockInventoryCompanies(run, [snapshot.company_code]);
-      await lockInventoryBuckets(run, [bucketSnapshot]);
+      await lockInventoryCompanies(run, [
+        snapshot.company_code,
+      ]);
+
+      await lockInventoryBuckets(run, [
+        bucketSnapshot,
+      ]);
 
       const rows = await run(
         `
@@ -467,6 +684,7 @@ export async function DELETE(request) {
         bucketSnapshot,
         {
           companyCode: opening.company_code,
+          productId: opening.product_id,
           itemName: opening.item_name,
           unit: opening.unit,
         },
@@ -474,19 +692,23 @@ export async function DELETE(request) {
       );
 
       await run(
-        `SELECT id
-         FROM inventory_ledger
-         WHERE source_type = 'OPENING'
-           AND source_id = $1
-           AND transaction_type = 'OPENING'
-         FOR UPDATE`,
+        `
+          SELECT id
+          FROM inventory_ledger
+          WHERE source_type = 'OPENING'
+            AND source_id = $1
+            AND transaction_type = 'OPENING'
+          FOR UPDATE
+        `,
         [id]
       );
 
-      await assertInventoryPeriodsOpen(run, [{
-        companyCode: opening.company_code,
-        transactionDate: opening.opening_date,
-      }]);
+      await assertInventoryPeriodsOpen(run, [
+        {
+          companyCode: opening.company_code,
+          transactionDate: opening.opening_date,
+        },
+      ]);
 
       await run(
         `
@@ -523,7 +745,10 @@ export async function DELETE(request) {
     }
 
     if (error.code) {
-      return errorResponse('Unable to delete opening balance.', 500);
+      return errorResponse(
+        'Unable to delete opening balance.',
+        500
+      );
     }
 
     return errorResponse(

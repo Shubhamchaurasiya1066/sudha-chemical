@@ -70,8 +70,8 @@ test('purchase order search treats LIKE wildcards as literal text', () => {
 });
 
 test('purchase order list and count share filters and use parameterized deterministic pagination', () => {
-  assert.match(routeSource, /SELECT COUNT\(\*\) AS total_records FROM purchase_orders \$\{whereClause\}/);
+  assert.match(routeSource, /SELECT COUNT\(\*\) AS total_records[\s\S]*?FROM purchase_orders\s+\$\{whereClause\}/);
   assert.match(routeSource, /FROM purchase_orders\s+\$\{whereClause\}\s+ORDER BY created_at DESC NULLS LAST, id DESC/);
-  assert.match(routeSource, /LIMIT \$\$\{limitParameter\} OFFSET \$\$\{offsetParameter\}/);
+  assert.match(routeSource, /LIMIT\s+\$\$\{[^}]+\}\s+OFFSET\s+\$\$\{[^}]+\}/);
   assert.match(routeSource, /pagination,\s*totalOrders:/);
 });

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const units = ["L", "KG", "MT", "BAG"];
 
@@ -1897,12 +1898,8 @@ async function generateAndPrint() {
                                         Item Name *
                                     </label>
 
-                                    <input
-                                        name="itemName"
-                                        required
-                                        defaultValue={editingOrder.itemName || ""}
-                                        className={inputClass}
-                                    />
+                                    <SmartProductSelector key={editingOrder.itemName} name="itemName" label="Item Name" required value={editingOrder.itemName || ""}
+                                        onChange={(itemName) => setEditingOrder((previous) => ({ ...previous, itemName }))} />
                                 </div>
 
                                 <div>

@@ -19,6 +19,8 @@ import {
   purchaseOrderSearchPattern,
   purchaseOrderPaginationMetadata,
 } from '@/lib/purchase-order-pagination.mjs';
+import { executeIdempotently } from '@/lib/idempotency.mjs';
+import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
 
 const COMPANIES = {
   SCC: 'SUDHA CHEMICAL COMPANY',
@@ -44,6 +46,7 @@ function mapOrder(row) {
     purchaseOrderNumber: row.po_number,
     companyCode: row.company_code || '',
     companyName: row.company_name || '',
+    productId: row.product_id || null,
 
     manufacturerName: row.manufacturer_name,
     itemName: row.item_name,
@@ -88,7 +91,7 @@ function httpError(message, status = 400) {
   return error;
 }
 
-function validatePurchase(body) {
+function validatePurchase(body = {}) {
   const quantity = Number(body.qty);
   const price = Number(body.billingPrice);
 
@@ -147,14 +150,13 @@ async function getHsnCode(run, itemName, fallback = '') {
 // INVENTORY HELPERS
 // ==========================================
 
-// Create or update the Purchase Stock IN ledger row.
-// Unique source index prevents duplicate Purchase entries.
 async function savePurchaseLedger(
   run,
   {
     purchaseId,
     purchaseOrderNumber,
     companyCode,
+    productId,
     itemName,
     quantity,
     unit,
@@ -169,6 +171,7 @@ async function savePurchaseLedger(
     `
       INSERT INTO inventory_ledger (
         company_code,
+        product_id,
         item_name,
         transaction_type,
         movement,
@@ -181,9 +184,9 @@ async function savePurchaseLedger(
         remarks
       )
       VALUES (
-        $1, $2, 'PURCHASE', 'IN', $3, $4,
-        $5::date,
-        'PURCHASE', $6, NULL, $7
+        $1, $2, $3, 'PURCHASE', 'IN', $4, $5,
+        $6::date,
+        'PURCHASE', $7, NULL, $8
       )
       ON CONFLICT (
         company_code,
@@ -193,6 +196,7 @@ async function savePurchaseLedger(
       )
       WHERE source_id IS NOT NULL
       DO UPDATE SET
+        product_id = EXCLUDED.product_id,
         item_name = EXCLUDED.item_name,
         movement = EXCLUDED.movement,
         quantity = EXCLUDED.quantity,
@@ -202,7 +206,8 @@ async function savePurchaseLedger(
     `,
     [
       companyCode,
-      itemName.trim(),
+      productId || null,
+      itemName,
       quantity,
       String(unit).trim().toUpperCase(),
       orderDate,
@@ -210,6 +215,24 @@ async function savePurchaseLedger(
       purchaseOrderNumber || 'Purchase Order',
     ]
   );
+}
+
+function purchaseBucket(row) {
+  return {
+    companyCode: row.company_code,
+    productId: row.product_id || null,
+    itemName: row.item_name,
+    unit: row.qty_unit || row.unit,
+  };
+}
+
+function ledgerBucket(row) {
+  return {
+    companyCode: row.company_code,
+    productId: row.product_id || null,
+    itemName: row.item_name,
+    unit: row.unit,
+  };
 }
 
 // ==========================================
@@ -242,6 +265,7 @@ export async function GET(request) {
     }
 
     const paginationInput = parsePurchaseOrderPagination(searchParams);
+
     if (paginationInput.error) {
       return NextResponse.json(
         { error: paginationInput.error },
@@ -250,6 +274,7 @@ export async function GET(request) {
     }
 
     const search = String(searchParams.get('search') || '').trim();
+
     if (search.length > 200) {
       return NextResponse.json(
         { error: 'Search must be 200 characters or fewer.' },
@@ -257,7 +282,10 @@ export async function GET(request) {
       );
     }
 
-    const filterValues = search ? [purchaseOrderSearchPattern(search)] : [];
+    const filterValues = search
+      ? [purchaseOrderSearchPattern(search)]
+      : [];
+
     const whereClause = search
       ? `WHERE (
           po_number ILIKE $1 ESCAPE E'\\\\' OR
@@ -276,13 +304,18 @@ export async function GET(request) {
 
     const [countRows, summaryRows] = await Promise.all([
       query({
-        query: `SELECT COUNT(*) AS total_records FROM purchase_orders ${whereClause}`,
+        query: `
+          SELECT COUNT(*) AS total_records
+          FROM purchase_orders
+          ${whereClause}
+        `,
         values: filterValues,
       }),
       query({
         query: `
-          SELECT COUNT(*) AS total_orders,
-                 COALESCE(SUM(billing_price), 0) AS total_billing
+          SELECT
+            COUNT(*) AS total_orders,
+            COALESCE(SUM(billing_price), 0) AS total_billing
           FROM purchase_orders
         `,
       }),
@@ -293,6 +326,7 @@ export async function GET(request) {
       paginationInput.page,
       paginationInput.pageSize
     );
+
     const limitParameter = filterValues.length + 1;
     const offsetParameter = filterValues.length + 2;
     const offset = (pagination.page - 1) * pagination.pageSize;
@@ -303,7 +337,8 @@ export async function GET(request) {
         FROM purchase_orders
         ${whereClause}
         ORDER BY created_at DESC NULLS LAST, id DESC
-        LIMIT $${limitParameter} OFFSET $${offsetParameter}
+        LIMIT $${limitParameter}
+        OFFSET $${offsetParameter}
       `,
       values: [...filterValues, pagination.pageSize, offset],
     });
@@ -339,156 +374,199 @@ export async function POST(request) {
 
     const body = await request.json();
 
-    const {
-      id,
-      companyCode,
-      manufacturerName,
-      itemName,
-      hsnCode,
-      packaging,
-      qty,
-      qtyUnit,
-      actualPrice,
-      discount,
-      discountType,
-      billingPrice,
-      place,
-      supplierEmail,
-      brokerName,
-      brokerContactNumber,
-      brokerEmail,
-      exFor,
-      orderDate,
-    } = body;
+    const headerKey = request.headers.get('Idempotency-Key');
+    const requestId = headerKey?.trim().toLowerCase() || null;
 
-    if (!companyCode || !COMPANIES[companyCode]) {
-      throw httpError('Please select a valid company.');
+    if (
+      requestId &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)
+    ) {
+      return NextResponse.json(
+        { error: 'Idempotency-Key must be a valid UUID.' },
+        { status: 400 }
+      );
     }
 
-    const { quantity, price } = validatePurchase(body);
-    const transactionDate = normalizeTransactionDate(orderDate);
-
-    const companyName = COMPANIES[companyCode];
-    const orderId = id || randomUUID();
-    const year = new Date().getFullYear();
-    const unit = normalizeInventoryUnit(qtyUnit);
-
     const result = await transaction(async (run) => {
-      if (isInventoryUnit(unit)) {
-        await lockInventoryCompanies(run, [companyCode]);
-        await assertInventoryPeriodsOpen(run, [{
+      const createPurchase = async () => {
+        const {
+          id,
           companyCode,
-          transactionDate,
-        }]);
-      }
+          manufacturerName,
+          itemName,
+          hsnCode,
+          packaging,
+          qtyUnit,
+          actualPrice,
+          discount,
+          discountType,
+          billingPrice,
+          place,
+          supplierEmail,
+          brokerName,
+          brokerContactNumber,
+          brokerEmail,
+          exFor,
+          orderDate,
+        } = body;
 
-      const resolvedHsn = await getHsnCode(
-        run,
-        itemName.trim(),
-        hsnCode
-      );
+        if (!companyCode || !COMPANIES[companyCode]) {
+          throw httpError('Please select a valid company.');
+        }
 
-      // Company-wise and year-wise PO sequence.
-      const sequenceRows = await run(
-        `
-          INSERT INTO purchase_order_sequences
-            (company_code, financial_year, last_number)
-          VALUES ($1, $2, 1)
-          ON CONFLICT (company_code, financial_year)
-          DO UPDATE SET
-            last_number =
-              purchase_order_sequences.last_number + 1
-          RETURNING last_number
-        `,
-        [companyCode, year]
-      );
+        const { quantity, price } = validatePurchase(body);
+        const product = await resolveActiveProductName(run, itemName);
+        const transactionDate = normalizeTransactionDate(orderDate);
+        const companyName = COMPANIES[companyCode];
+        const orderId = id || randomUUID();
+        const unit = normalizeInventoryUnit(qtyUnit);
 
-      const serialNumber = Number(sequenceRows[0].last_number);
+        if (isInventoryUnit(unit)) {
+          await lockInventoryCompanies(run, [companyCode]);
 
-      const purchaseOrderNumber =
-        `${companyCode}-PO-${year}-${String(serialNumber).padStart(4, '0')}`;
+          await lockInventoryBuckets(run, [{
+            companyCode,
+            productId: product.productId,
+            itemName: product.canonicalName,
+            unit,
+          }]);
 
-      await run(
-        `
-          INSERT INTO purchase_orders (
-            id,
-            po_number,
-            company_code,
-            company_name,
-            manufacturer_name,
-            item_name,
-            hsn_code,
-            packaging,
-            qty,
-            qty_unit,
-            actual_price,
-            discount,
-            discount_type,
-            billing_price,
-            place,
-            supplier_email,
-            broker_name,
-            broker_contact,
-            broker_email,
-            ex_for,
-            order_date
-          )
-          VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-            $11, $12, $13, $14, $15, $16, $17, $18,
-            $19, $20, $21
-          )
-        `,
-        [
-          orderId,
+          await assertInventoryPeriodsOpen(run, [{
+            companyCode,
+            transactionDate,
+          }]);
+        }
+
+        const resolvedHsn = await getHsnCode(
+          run,
+          product.canonicalName,
+          hsnCode
+        );
+
+        // Sequence year follows the actual transaction date.
+        const year = Number(transactionDate.slice(0, 4));
+
+        const sequenceRows = await run(
+          `
+            INSERT INTO purchase_order_sequences (
+              company_code,
+              financial_year,
+              last_number
+            )
+            VALUES ($1, $2, 1)
+            ON CONFLICT (company_code, financial_year)
+            DO UPDATE SET
+              last_number =
+                purchase_order_sequences.last_number + 1
+            RETURNING last_number
+          `,
+          [companyCode, year]
+        );
+
+        const serialNumber = Number(sequenceRows[0].last_number);
+
+        const purchaseOrderNumber =
+          `${companyCode}-PO-${year}-${String(serialNumber).padStart(4, '0')}`;
+
+        await run(
+          `
+            INSERT INTO purchase_orders (
+              id,
+              po_number,
+              company_code,
+              company_name,
+              manufacturer_name,
+              product_id,
+              item_name,
+              hsn_code,
+              packaging,
+              qty,
+              qty_unit,
+              actual_price,
+              discount,
+              discount_type,
+              billing_price,
+              place,
+              supplier_email,
+              broker_name,
+              broker_contact,
+              broker_email,
+              ex_for,
+              order_date
+            )
+            VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+              $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
+            )
+          `,
+          [
+            orderId,
+            purchaseOrderNumber,
+            companyCode,
+            companyName,
+            manufacturerName.trim(),
+            product.productId,
+            product.canonicalName,
+            resolvedHsn,
+            packaging || null,
+            quantity,
+            unit,
+            Number(actualPrice) || 0,
+            Number(discount) || 0,
+            discountType || 'amount',
+            price,
+            place || null,
+            supplierEmail || null,
+            brokerName || null,
+            brokerContactNumber || null,
+            brokerEmail || null,
+            exFor || null,
+            transactionDate,
+          ]
+        );
+
+        await savePurchaseLedger(run, {
+          purchaseId: orderId,
           purchaseOrderNumber,
           companyCode,
-          companyName,
-          manufacturerName.trim(),
-          itemName.trim(),
-          resolvedHsn,
-          packaging || null,
+          productId: product.productId,
+          itemName: product.canonicalName,
           quantity,
           unit,
-          Number(actualPrice) || 0,
-          Number(discount) || 0,
-          discountType || 'amount',
-          price,
-          place || null,
-          supplierEmail || null,
-          brokerName || null,
-          brokerContactNumber || null,
-          brokerEmail || null,
-          exFor || null,
-          transactionDate,
-        ]
-      );
+          orderDate: transactionDate,
+        });
 
-      // Purchase immediately adds stock to Inventory.
-      await savePurchaseLedger(run, {
-        purchaseId: orderId,
-        purchaseOrderNumber,
-        companyCode,
-        itemName: itemName.trim(),
-        quantity,
-        unit,
-        orderDate: transactionDate,
-      });
-
-      return {
-        purchaseOrderNumber,
-        orderId,
+        return {
+          status: 201,
+          body: {
+            message: 'Purchase Order saved successfully',
+            id: orderId,
+            purchaseOrderNumber,
+          },
+        };
       };
+
+      if (!requestId) {
+        return createPurchase();
+      }
+
+      return executeIdempotently(
+        run,
+        {
+          operationScope: 'purchase-order:create:v1',
+          requestId,
+          payload: body,
+        },
+        createPurchase
+      );
     });
 
-    return NextResponse.json(
-      {
-        message: 'Purchase Order saved successfully',
-        id: result.orderId,
-        purchaseOrderNumber: result.purchaseOrderNumber,
-      },
-      { status: 201 }
-    );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      ...(result.replayed
+        ? { headers: { 'Idempotency-Replayed': 'true' } }
+        : {}),
+    });
 
   } catch (error) {
     console.error('POST Purchase Order Error:', error);
@@ -521,7 +599,6 @@ export async function PUT(request) {
       itemName,
       hsnCode,
       packaging,
-      qty,
       qtyUnit,
       actualPrice,
       discount,
@@ -544,46 +621,85 @@ export async function PUT(request) {
     const transactionDate = normalizeTransactionDate(orderDate);
     const unit = normalizeInventoryUnit(qtyUnit);
 
+    // Read initial snapshots before acquiring transaction locks.
     const snapshotRows = await query({
-      query: `SELECT company_code, item_name, qty_unit
-              FROM purchase_orders WHERE id = $1`,
+      query: `
+        SELECT
+          company_code,
+          product_id,
+          item_name,
+          qty_unit
+        FROM purchase_orders
+        WHERE id = $1
+      `,
       values: [id],
     });
-    if (!snapshotRows.length) return NextResponse.json(
-      { error: 'Purchase Order not found.' },
-      { status: 404 }
-    );
+
+    if (!snapshotRows.length) {
+      return NextResponse.json(
+        { error: 'Purchase Order not found.' },
+        { status: 404 }
+      );
+    }
+
     const snapshot = snapshotRows[0];
+
     const snapshotLedgerRows = await query({
-      query: `SELECT company_code, item_name, unit
-              FROM inventory_ledger
-              WHERE source_type = 'PURCHASE'
-                AND source_id = $1
-                AND transaction_type = 'PURCHASE'`,
+      query: `
+        SELECT
+          company_code,
+          product_id,
+          item_name,
+          unit,
+          transaction_date
+        FROM inventory_ledger
+        WHERE source_type = 'PURCHASE'
+          AND source_id = $1
+          AND transaction_type = 'PURCHASE'
+      `,
       values: [String(id)],
     });
+
     const ledgerSnapshot = snapshotLedgerRows[0] || null;
 
     const result = await transaction(async (run) => {
+      let effectiveProductId = snapshot.product_id || null;
+      let effectiveItemName = snapshot.item_name;
+
+      // Keep an existing legacy Product ID NULL when the name is unchanged.
+      // Resolve a Product Master identity only when the submitted name changes.
+      if (itemName.trim() !== snapshot.item_name) {
+        const product = await resolveActiveProductName(run, itemName);
+
+        effectiveProductId = product.productId;
+
+        if (product.productId !== snapshot.product_id) {
+          effectiveItemName = product.canonicalName;
+        }
+      }
+
       const buckets = [
-        ...(ledgerSnapshot ? [{
-          companyCode: ledgerSnapshot.company_code,
-          itemName: ledgerSnapshot.item_name,
-          unit: ledgerSnapshot.unit,
-        }] : []),
+        purchaseBucket(snapshot),
         {
           companyCode: snapshot.company_code,
-          itemName: itemName.trim(),
+          productId: effectiveProductId,
+          itemName: effectiveItemName,
           unit,
         },
       ];
+
+      if (ledgerSnapshot) {
+        buckets.push(ledgerBucket(ledgerSnapshot));
+      }
+
       await lockInventoryCompanies(run, [
         snapshot.company_code,
         ledgerSnapshot?.company_code,
       ]);
+
       await lockInventoryBuckets(run, buckets);
 
-      // Lock the Purchase Order.
+      // Lock Purchase Order row.
       const existingRows = await run(
         `
           SELECT *
@@ -603,11 +719,13 @@ export async function PUT(request) {
       assertInventoryBucketSnapshot(
         {
           companyCode: snapshot.company_code,
+          productId: snapshot.product_id,
           itemName: snapshot.item_name,
           unit: snapshot.qty_unit,
         },
         {
           companyCode: existing.company_code,
+          productId: existing.product_id,
           itemName: existing.item_name,
           unit: existing.qty_unit,
         },
@@ -634,15 +752,18 @@ export async function PUT(request) {
           409
         );
       }
+
       if (oldLedger) {
         assertInventoryBucketSnapshot(
           {
             companyCode: ledgerSnapshot.company_code,
+            productId: ledgerSnapshot.product_id,
             itemName: ledgerSnapshot.item_name,
             unit: ledgerSnapshot.unit,
           },
           {
             companyCode: oldLedger.company_code,
+            productId: oldLedger.product_id,
             itemName: oldLedger.item_name,
             unit: oldLedger.unit,
           },
@@ -651,6 +772,7 @@ export async function PUT(request) {
       }
 
       const affectedPeriods = [];
+
       if (oldLedger && isInventoryUnit(oldLedger.unit)) {
         affectedPeriods.push({
           companyCode: oldLedger.company_code,
@@ -669,7 +791,7 @@ export async function PUT(request) {
 
       const resolvedHsn = await getHsnCode(
         run,
-        itemName.trim(),
+        effectiveItemName,
         hsnCode
       );
 
@@ -677,28 +799,30 @@ export async function PUT(request) {
         `
           UPDATE purchase_orders SET
             manufacturer_name = $1,
-            item_name = $2,
-            hsn_code = $3,
-            packaging = $4,
-            qty = $5,
-            qty_unit = $6,
-            actual_price = $7,
-            discount = $8,
-            discount_type = $9,
-            billing_price = $10,
-            place = $11,
-            supplier_email = $12,
-            broker_name = $13,
-            broker_contact = $14,
-            broker_email = $15,
-            ex_for = $16,
-            order_date = $17
-          WHERE id = $18
+            product_id = $2,
+            item_name = $3,
+            hsn_code = $4,
+            packaging = $5,
+            qty = $6,
+            qty_unit = $7,
+            actual_price = $8,
+            discount = $9,
+            discount_type = $10,
+            billing_price = $11,
+            place = $12,
+            supplier_email = $13,
+            broker_name = $14,
+            broker_contact = $15,
+            broker_email = $16,
+            ex_for = $17,
+            order_date = $18
+          WHERE id = $19
           RETURNING id
         `,
         [
           manufacturerName.trim(),
-          itemName.trim(),
+          effectiveProductId,
+          effectiveItemName,
           resolvedHsn,
           packaging || null,
           quantity,
@@ -718,22 +842,23 @@ export async function PUT(request) {
         ]
       );
 
-      // Update the existing ledger row. Do not create duplicates.
       if (oldLedger) {
         if (isInventoryUnit(unit)) {
           await run(
             `
               UPDATE inventory_ledger
               SET
-                item_name = $1,
-                quantity = $2,
-                unit = $3,
-                transaction_date = $4::date,
-                remarks = $5
-              WHERE id = $6
+                product_id = $1,
+                item_name = $2,
+                quantity = $3,
+                unit = $4,
+                transaction_date = $5::date,
+                remarks = $6
+              WHERE id = $7
             `,
             [
-              itemName.trim(),
+              effectiveProductId,
+              effectiveItemName,
               quantity,
               unit,
               transactionDate,
@@ -742,19 +867,21 @@ export async function PUT(request) {
             ]
           );
         } else {
-          // Unsupported unit: remove the old Inventory entry.
           await run(
-            `DELETE FROM inventory_ledger WHERE id = $1`,
+            `
+              DELETE FROM inventory_ledger
+              WHERE id = $1
+            `,
             [oldLedger.id]
           );
         }
       } else if (isInventoryUnit(unit)) {
-        // Existing Purchase Order had no ledger entry.
         await savePurchaseLedger(run, {
           purchaseId: id,
           purchaseOrderNumber: existing.po_number,
           companyCode: existing.company_code,
-          itemName: itemName.trim(),
+          productId: effectiveProductId,
+          itemName: effectiveItemName,
           quantity,
           unit,
           orderDate: transactionDate,
@@ -864,7 +991,7 @@ export async function PATCH(request) {
         rows[0].hsn_code
       );
 
-      return await run(
+      return run(
         `
           UPDATE purchase_orders
           SET
@@ -933,44 +1060,58 @@ export async function DELETE(request) {
     }
 
     const snapshotRows = await query({
-      query: `SELECT company_code, item_name, qty_unit
-              FROM purchase_orders WHERE id = $1`,
+      query: `
+        SELECT
+          company_code,
+          product_id,
+          item_name,
+          qty_unit
+        FROM purchase_orders
+        WHERE id = $1
+      `,
       values: [id],
     });
-    if (!snapshotRows.length) return NextResponse.json(
-      { error: 'Purchase Order not found.' },
-      { status: 404 }
-    );
+
+    if (!snapshotRows.length) {
+      return NextResponse.json(
+        { error: 'Purchase Order not found.' },
+        { status: 404 }
+      );
+    }
+
     const snapshot = snapshotRows[0];
+
     const ledgerSnapshotRows = await query({
-      query: `SELECT company_code, item_name, unit
-              FROM inventory_ledger
-              WHERE source_type = 'PURCHASE'
-                AND source_id = $1
-                AND transaction_type = 'PURCHASE'`,
+      query: `
+        SELECT
+          company_code,
+          product_id,
+          item_name,
+          unit
+        FROM inventory_ledger
+        WHERE source_type = 'PURCHASE'
+          AND source_id = $1
+          AND transaction_type = 'PURCHASE'
+      `,
       values: [String(id)],
     });
+
     const ledgerSnapshot = ledgerSnapshotRows[0] || null;
 
     const result = await transaction(async (run) => {
+      const buckets = [purchaseBucket(snapshot)];
+
+      if (ledgerSnapshot) {
+        buckets.push(ledgerBucket(ledgerSnapshot));
+      }
+
       await lockInventoryCompanies(run, [
         snapshot.company_code,
         ledgerSnapshot?.company_code,
       ]);
-      await lockInventoryBuckets(run, [
-        ...(ledgerSnapshot ? [{
-          companyCode: ledgerSnapshot.company_code,
-          itemName: ledgerSnapshot.item_name,
-          unit: ledgerSnapshot.unit,
-        }] : []),
-        {
-          companyCode: snapshot.company_code,
-          itemName: snapshot.item_name,
-          unit: snapshot.qty_unit,
-        },
-      ]);
 
-      // Lock the Purchase Order.
+      await lockInventoryBuckets(run, buckets);
+
       const purchaseRows = await run(
         `
           SELECT *
@@ -990,18 +1131,19 @@ export async function DELETE(request) {
       assertInventoryBucketSnapshot(
         {
           companyCode: snapshot.company_code,
+          productId: snapshot.product_id,
           itemName: snapshot.item_name,
           unit: snapshot.qty_unit,
         },
         {
           companyCode: purchase.company_code,
+          productId: purchase.product_id,
           itemName: purchase.item_name,
           unit: purchase.qty_unit,
         },
         'Purchase Order changed while this request was being processed. Reload and try again.'
       );
 
-      // Find and lock its exact Inventory ledger entry.
       const ledgerRows = await run(
         `
           SELECT *
@@ -1022,15 +1164,18 @@ export async function DELETE(request) {
           409
         );
       }
+
       if (ledger) {
         assertInventoryBucketSnapshot(
           {
             companyCode: ledgerSnapshot.company_code,
+            productId: ledgerSnapshot.product_id,
             itemName: ledgerSnapshot.item_name,
             unit: ledgerSnapshot.unit,
           },
           {
             companyCode: ledger.company_code,
+            productId: ledger.product_id,
             itemName: ledger.item_name,
             unit: ledger.unit,
           },
@@ -1045,7 +1190,10 @@ export async function DELETE(request) {
         }]);
 
         await run(
-          `DELETE FROM inventory_ledger WHERE id = $1`,
+          `
+            DELETE FROM inventory_ledger
+            WHERE id = $1
+          `,
           [ledger.id]
         );
       }
@@ -1070,7 +1218,9 @@ export async function DELETE(request) {
     }
 
     return NextResponse.json(
-      { message: 'Purchase Order and its Inventory entry deleted successfully.' },
+      {
+        message: 'Purchase Order and its Inventory entry deleted successfully.',
+      },
       { status: 200 }
     );
 

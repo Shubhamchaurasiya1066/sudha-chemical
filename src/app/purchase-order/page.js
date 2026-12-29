@@ -3,8 +3,28 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const CUSTOM_MANUFACTURERS_KEY = "sudha_custom_manufacturers";
+const PENDING_PURCHASE_REQUEST_STORAGE_KEY = "sudha.purchase.pending-create.v1";
+const PURCHASE_REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function hashPurchasePayload(serializedPayload) {
+    const bytes = new TextEncoder().encode(serializedPayload);
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+}
+
+function createPurchaseRequestId() {
+    if (window.crypto.randomUUID) return window.crypto.randomUUID();
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 const units = ["L", "KG", "MT", "BAG"];
 
@@ -15,26 +35,6 @@ const packagingOptions = [
     "210kg drum",
     "25kg bag",
     "50kg bag",
-];
-
-const chemicalOptions = [
-    "Sulphuric Acid (98%)",
-    "Hydrochloric Acid (30-33%)",
-    "Hydrogen Peroxide (50%)",
-    "Hydrogen Peroxide (60%)",
-    "Nitric Acid",
-    "Phosphoric Acid",
-    "Acetic Acid",
-    "Weak Nitric Acid",
-    "Methylene Dichloride (MDC)",
-    "Poly Alluminium Chloride (PVC)",
-    "Chloroform",
-    "Caustic Soda Lye",
-    "Soda Ash",
-    "Ethyl Acetate",
-    "Cuastic Soda Flakes",
-    "Citric Acid",
-    "Oleum(23%)",
 ];
 
 // Product-wise HSN mapping
@@ -133,6 +133,8 @@ export default function PurchaseOrderPage() {
     const [notice, setNotice] = useState("");
     const [noticeType, setNoticeType] = useState("success");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const submitInFlightRef = useRef(false);
+    const pendingPurchaseRequestRef = useRef(null);
 
     const [customManufacturers, setCustomManufacturers] = useState([]);
     const [showManufacturerDropdown, setShowManufacturerDropdown] =
@@ -315,7 +317,8 @@ export default function PurchaseOrderPage() {
     async function handleSubmit(event) {
         event.preventDefault();
 
-        if (isSubmitting) return;
+        if (submitInFlightRef.current || isSubmitting) return;
+        submitInFlightRef.current = true;
 
         const nextErrors = validate();
 
@@ -323,6 +326,7 @@ export default function PurchaseOrderPage() {
         setNotice("");
 
         if (Object.keys(nextErrors).length > 0) {
+            submitInFlightRef.current = false;
             window.scrollTo({
                 top: 0,
                 behavior: "smooth",
@@ -369,12 +373,38 @@ export default function PurchaseOrderPage() {
                 orderDate: now.toISOString().slice(0, 10),
             };
 
+            const serializedOrder = JSON.stringify(newOrder);
+            const payloadHash = await hashPurchasePayload(serializedOrder);
+            let pending = pendingPurchaseRequestRef.current;
+            if (!pending) {
+                try {
+                    pending = JSON.parse(
+                        window.sessionStorage.getItem(PENDING_PURCHASE_REQUEST_STORAGE_KEY) || "null"
+                    );
+                } catch {
+                    pending = null;
+                }
+            }
+            if (!pending || pending.completed || pending.payloadHash !== payloadHash || !PURCHASE_REQUEST_ID_PATTERN.test(pending.requestId || "")) {
+                pending = { requestId: createPurchaseRequestId(), payloadHash };
+            }
+            pendingPurchaseRequestRef.current = pending;
+            try {
+                window.sessionStorage.setItem(
+                    PENDING_PURCHASE_REQUEST_STORAGE_KEY,
+                    JSON.stringify(pending)
+                );
+            } catch {
+                // The in-memory key still protects retries during this page session.
+            }
+
             const res = await fetch("/api/purchase-orders", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    "Idempotency-Key": pending.requestId,
                 },
-                body: JSON.stringify(newOrder),
+                body: serializedOrder,
             });
 
             const data = await res.json();
@@ -383,6 +413,21 @@ export default function PurchaseOrderPage() {
                 throw new Error(
                     data.error || "Failed to save Purchase Order."
                 );
+            }
+
+            const completedPending = {
+                ...pendingPurchaseRequestRef.current,
+                completed: true,
+            };
+            pendingPurchaseRequestRef.current = completedPending;
+            try {
+                window.sessionStorage.setItem(
+                    PENDING_PURCHASE_REQUEST_STORAGE_KEY,
+                    JSON.stringify(completedPending)
+                );
+                window.sessionStorage.removeItem(PENDING_PURCHASE_REQUEST_STORAGE_KEY);
+            } catch {
+                // If storage cleanup fails, the completed flag prevents a later new submission from reusing this key.
             }
 
             setForm({ ...initialForm });
@@ -403,6 +448,7 @@ export default function PurchaseOrderPage() {
             setNoticeType("error");
             setNotice(error.message || "Unable to save the order.");
         } finally {
+            submitInFlightRef.current = false;
             setIsSubmitting(false);
         }
     }
@@ -698,24 +744,12 @@ export default function PurchaseOrderPage() {
                                     )}
                                 </div>
 
-                                {field(
-                                    "itemName",
-                                    "Item Name",
-                                    "Select chemical / product",
-                                    {
-                                        required: true,
-                                        select: [
-                                            {
-                                                value: "",
-                                                label: "Select chemical / product",
-                                            },
-                                            ...chemicalOptions.map((chemical) => ({
-                                                value: chemical,
-                                                label: chemical,
-                                            })),
-                                        ],
-                                    }
-                                )}
+                                <SmartProductSelector key={form.itemName} name="itemName" label="Item Name" required value={form.itemName}
+                                    onChange={(itemName) => setForm((previous) => ({
+                                        ...previous,
+                                        itemName,
+                                        ...(itemName ? { hsnCode: productHsnMap[itemName] || previous.hsnCode } : {}),
+                                    }))} />
 
                                 <div>
                                     <label

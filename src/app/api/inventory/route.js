@@ -43,6 +43,65 @@ export async function GET() {
           WITH ledger_totals AS (
             SELECT
               company_code,
+              product_id,
+              unit,
+              MIN(item_name) AS item_name,
+
+              COALESCE(
+                SUM(quantity) FILTER (
+                  WHERE transaction_type = 'OPENING'
+                    AND movement = 'IN'
+                ), 0
+              ) AS opening_qty,
+
+              COALESCE(
+                SUM(quantity) FILTER (
+                  WHERE transaction_type = 'PURCHASE'
+                    AND movement = 'IN'
+                ), 0
+              ) AS purchase_qty,
+
+              COALESCE(
+                SUM(quantity) FILTER (
+                  WHERE transaction_type = 'DISPATCH'
+                    AND movement = 'OUT'
+                ), 0
+              ) AS dispatch_qty,
+
+              COALESCE(
+                SUM(quantity) FILTER (
+                  WHERE transaction_type = 'ADJUSTMENT_IN'
+                    AND movement = 'IN'
+                ), 0
+              ) AS adjustment_in_qty,
+
+              COALESCE(
+                SUM(quantity) FILTER (
+                  WHERE transaction_type = 'ADJUSTMENT_OUT'
+                    AND movement = 'OUT'
+                ), 0
+              ) AS adjustment_out_qty,
+
+              COALESCE(
+                SUM(
+                  CASE
+                    WHEN movement = 'IN' THEN quantity
+                    WHEN movement = 'OUT' THEN -quantity
+                    ELSE 0
+                  END
+                ), 0
+              ) AS physical_qty
+
+            FROM inventory_ledger
+            WHERE company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
+              AND unit IN ('L', 'KG', 'MT', 'BAG')
+              AND product_id IS NOT NULL
+            GROUP BY company_code, product_id, unit
+          ),
+
+          legacy_ledger_totals AS (
+            SELECT
+              company_code,
               item_name,
               unit,
 
@@ -94,6 +153,7 @@ export async function GET() {
             FROM inventory_ledger
             WHERE company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
               AND unit IN ('L', 'KG', 'MT', 'BAG')
+              AND product_id IS NULL
             GROUP BY company_code, item_name, unit
           ),
 
@@ -107,6 +167,47 @@ export async function GET() {
           ),
 
           reservation_totals AS (
+            SELECT
+              s.company_code,
+              s.product_id,
+              s.qty_unit AS unit,
+              MIN(s.item_name) AS item_name,
+
+              COALESCE(
+                SUM(
+                  GREATEST(
+                    COALESCE(s.qty, 0) -
+                    COALESCE(d.dispatched_qty, 0),
+                    0
+                  )
+                ), 0
+              ) AS reserved_qty,
+
+              COUNT(DISTINCT s.id) FILTER (
+                WHERE GREATEST(
+                  COALESCE(s.qty, 0) -
+                  COALESCE(d.dispatched_qty, 0),
+                  0
+                ) > 0
+              ) AS reserved_order_count
+
+            FROM sales_orders s
+
+            LEFT JOIN dispatched_sales d
+              ON d.sales_order_id = s.id::text
+
+            WHERE s.status = 'Pending'
+              AND s.company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
+              AND s.qty_unit IN ('L', 'KG', 'MT', 'BAG')
+              AND s.product_id IS NOT NULL
+
+            GROUP BY
+              s.company_code,
+              s.product_id,
+              s.qty_unit
+          ),
+
+          legacy_reservation_totals AS (
             SELECT
               s.company_code,
               s.item_name,
@@ -138,6 +239,7 @@ export async function GET() {
             WHERE s.status = 'Pending'
               AND s.company_code IN ('SCC', 'SCP', 'NAG', 'NAB')
               AND s.qty_unit IN ('L', 'KG', 'MT', 'BAG')
+              AND s.product_id IS NULL
 
             GROUP BY
               s.company_code,
@@ -145,9 +247,10 @@ export async function GET() {
               s.qty_unit
           ),
 
-          all_products AS (
+          all_buckets AS (
             SELECT
               company_code,
+              product_id,
               item_name,
               unit
             FROM ledger_totals
@@ -156,46 +259,101 @@ export async function GET() {
 
             SELECT
               company_code,
+              product_id,
               item_name,
               unit
             FROM reservation_totals
+
+            UNION
+
+            SELECT
+              company_code,
+              NULL AS product_id,
+              item_name,
+              unit
+            FROM legacy_ledger_totals
+
+            UNION
+
+            SELECT
+              company_code,
+              NULL AS product_id,
+              item_name,
+              unit
+            FROM legacy_reservation_totals
+          ),
+
+          all_products AS (
+            SELECT
+              company_code,
+              product_id,
+              MIN(item_name) AS item_name,
+              unit
+            FROM all_buckets
+            WHERE product_id IS NOT NULL
+            GROUP BY company_code, product_id, unit
+
+            UNION ALL
+
+            SELECT
+              company_code,
+              NULL AS product_id,
+              item_name,
+              unit
+            FROM all_buckets
+            WHERE product_id IS NULL
+            GROUP BY company_code, item_name, unit
           )
 
           SELECT
             p.company_code,
+            p.product_id,
             p.item_name,
             p.unit,
 
-            COALESCE(l.opening_qty, 0) AS opening_qty,
-            COALESCE(l.purchase_qty, 0) AS purchase_qty,
-            COALESCE(l.dispatch_qty, 0) AS dispatch_qty,
+            COALESCE(l.opening_qty, ll.opening_qty, 0) AS opening_qty,
+            COALESCE(l.purchase_qty, ll.purchase_qty, 0) AS purchase_qty,
+            COALESCE(l.dispatch_qty, ll.dispatch_qty, 0) AS dispatch_qty,
 
-            COALESCE(l.adjustment_in_qty, 0) AS adjustment_in_qty,
-            COALESCE(l.adjustment_out_qty, 0) AS adjustment_out_qty,
+            COALESCE(l.adjustment_in_qty, ll.adjustment_in_qty, 0) AS adjustment_in_qty,
+            COALESCE(l.adjustment_out_qty, ll.adjustment_out_qty, 0) AS adjustment_out_qty,
 
-            COALESCE(l.physical_qty, 0) AS physical_qty,
+            COALESCE(l.physical_qty, ll.physical_qty, 0) AS physical_qty,
 
-            COALESCE(r.reserved_qty, 0) AS reserved_qty,
+            COALESCE(r.reserved_qty, lr.reserved_qty, 0) AS reserved_qty,
 
-            COALESCE(l.physical_qty, 0) -
-            COALESCE(r.reserved_qty, 0) AS available_qty,
+            COALESCE(l.physical_qty, ll.physical_qty, 0) -
+            COALESCE(r.reserved_qty, lr.reserved_qty, 0) AS available_qty,
 
-            COALESCE(r.reserved_order_count, 0) AS reserved_order_count
+            COALESCE(r.reserved_order_count, lr.reserved_order_count, 0) AS reserved_order_count
 
           FROM all_products p
 
           LEFT JOIN ledger_totals l
             ON l.company_code = p.company_code
-            AND l.item_name = p.item_name
             AND l.unit = p.unit
+            AND l.product_id = p.product_id
+
+          LEFT JOIN legacy_ledger_totals ll
+            ON ll.company_code = p.company_code
+            AND ll.unit = p.unit
+            AND ll.item_name = p.item_name
+            AND p.product_id IS NULL
 
           LEFT JOIN reservation_totals r
             ON r.company_code = p.company_code
-            AND r.item_name = p.item_name
             AND r.unit = p.unit
+            AND r.product_id = p.product_id
+
+          LEFT JOIN legacy_reservation_totals lr
+            ON lr.company_code = p.company_code
+            AND lr.unit = p.unit
+            AND lr.item_name = p.item_name
+            AND p.product_id IS NULL
 
           ORDER BY
             p.company_code,
+            p.product_id,
             p.item_name,
             p.unit
         `,
@@ -206,6 +364,7 @@ export async function GET() {
       companyCode: row.company_code,
       companyName: COMPANIES[row.company_code] || row.company_code,
 
+      productId: row.product_id || null,
       itemName: row.item_name,
       unit: row.unit,
 

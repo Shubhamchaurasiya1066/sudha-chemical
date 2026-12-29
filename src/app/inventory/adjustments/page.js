@@ -1,8 +1,9 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const COMPANIES = [
   { code: "SCC", name: "SUDHA CHEMICAL COMPANY" },
@@ -12,6 +13,25 @@ const COMPANIES = [
 ];
 
 const UNITS = ["L", "KG", "MT", "BAG"];
+const PENDING_ADJUSTMENT_REQUEST_STORAGE_KEY = "sudha.inventory-adjustment.pending-create.v1";
+const ADJUSTMENT_REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function hashAdjustmentPayload(serializedPayload) {
+  const bytes = new TextEncoder().encode(serializedPayload);
+  const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function createAdjustmentRequestId() {
+  if (window.crypto.randomUUID) return window.crypto.randomUUID();
+  const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 function getToday() {
   const date = new Date();
@@ -51,29 +71,20 @@ export default function StockAdjustmentsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
-  const loadAdjustments = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch("/api/inventory/adjustments", {
-        cache: "no-store",
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to load adjustments");
-      }
-
-      setAdjustments(data.adjustments || []);
-    } catch (err) {
-      setError(err.message || "Failed to load adjustment history");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [summary, setSummary] = useState({ totalIn: 0, totalOut: 0 });
+  const [search, setSearch] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("ALL");
+  const [unitFilter, setUnitFilter] = useState("ALL");
+  const [movementFilter, setMovementFilter] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const savingRef = useRef(false);
+  const pendingAdjustmentRequestRef = useRef(null);
 
   // Date is initialized only in the browser after mounting.
   useEffect(() => {
@@ -82,12 +93,50 @@ export default function StockAdjustmentsPage() {
         ...prev,
         transaction_date: getToday(),
       }));
-
-      loadAdjustments();
     });
 
     return () => window.cancelAnimationFrame(frameId);
-  }, [loadAdjustments]);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadAdjustments() {
+      setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+        if (search.trim()) params.set("search", search.trim());
+        if (companyFilter !== "ALL") params.set("companyCode", companyFilter);
+        if (unitFilter !== "ALL") params.set("unit", unitFilter);
+        if (movementFilter !== "ALL") params.set("movement", movementFilter);
+        if (dateFrom) params.set("dateFrom", dateFrom);
+        if (dateTo) params.set("dateTo", dateTo);
+
+        const response = await fetch(`/api/inventory/adjustments?${params}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || "Failed to load adjustments");
+
+        setAdjustments(data.adjustments || []);
+        setTotalRecords(Number(data.pagination?.totalRecords) || 0);
+        setTotalPages(Number(data.pagination?.totalPages) || 0);
+        setSummary(data.summary || { totalIn: 0, totalOut: 0 });
+        if (data.pagination?.page && data.pagination.page !== page) setPage(data.pagination.page);
+      } catch (err) {
+        if (err.name !== "AbortError") setError(err.message || "Failed to load adjustment history");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    loadAdjustments();
+    return () => controller.abort();
+  }, [page, pageSize, search, companyFilter, unitFilter, movementFilter, dateFrom, dateTo, refreshKey]);
+
+  function refreshAdjustments() {
+    setRefreshKey((value) => value + 1);
+  }
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -101,20 +150,26 @@ export default function StockAdjustmentsPage() {
   async function handleSubmit(e) {
     e.preventDefault();
 
+    if (savingRef.current) return;
+    savingRef.current = true;
+
     setError("");
     setSuccess("");
 
     if (!form.item_name.trim()) {
+      savingRef.current = false;
       setError("Please enter product name.");
       return;
     }
 
     if (!form.quantity || Number(form.quantity) <= 0) {
+      savingRef.current = false;
       setError("Please enter a valid quantity.");
       return;
     }
 
     if (!form.transaction_date) {
+      savingRef.current = false;
       setError("Please select adjustment date.");
       return;
     }
@@ -122,22 +177,64 @@ export default function StockAdjustmentsPage() {
     try {
       setSaving(true);
 
+      const requestBody = {
+        ...form,
+        quantity: Number(form.quantity),
+        item_name: form.item_name.trim(),
+      };
+      const serializedRequestBody = JSON.stringify(requestBody);
+      const payloadHash = await hashAdjustmentPayload(serializedRequestBody);
+      let pending = pendingAdjustmentRequestRef.current;
+      if (!pending) {
+        try {
+          pending = JSON.parse(
+            window.sessionStorage.getItem(PENDING_ADJUSTMENT_REQUEST_STORAGE_KEY) || "null"
+          );
+        } catch {
+          pending = null;
+        }
+      }
+      if (!pending || pending.completed || pending.payloadHash !== payloadHash || !ADJUSTMENT_REQUEST_ID_PATTERN.test(pending.requestId || "")) {
+        pending = { requestId: createAdjustmentRequestId(), payloadHash };
+      }
+      pendingAdjustmentRequestRef.current = pending;
+      try {
+        window.sessionStorage.setItem(
+          PENDING_ADJUSTMENT_REQUEST_STORAGE_KEY,
+          JSON.stringify(pending)
+        );
+      } catch {
+        // The in-memory key remains stable for retries during this page session.
+      }
+
       const response = await fetch("/api/inventory/adjustments", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": pending.requestId,
         },
-        body: JSON.stringify({
-          ...form,
-          quantity: Number(form.quantity),
-          item_name: form.item_name.trim(),
-        }),
+        body: serializedRequestBody,
       });
 
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.error || "Unable to save adjustment");
+      }
+
+      const completedPending = {
+        ...pendingAdjustmentRequestRef.current,
+        completed: true,
+      };
+      pendingAdjustmentRequestRef.current = completedPending;
+      try {
+        window.sessionStorage.setItem(
+          PENDING_ADJUSTMENT_REQUEST_STORAGE_KEY,
+          JSON.stringify(completedPending)
+        );
+        window.sessionStorage.removeItem(PENDING_ADJUSTMENT_REQUEST_STORAGE_KEY);
+      } catch {
+        // A completed marker prevents reuse if session storage cleanup fails.
       }
 
       setSuccess("Stock adjustment saved successfully!");
@@ -150,10 +247,12 @@ export default function StockAdjustmentsPage() {
         transaction_date: getToday(),
       }));
 
-      await loadAdjustments();
+      setPage(1);
+      refreshAdjustments();
     } catch (err) {
       setError(err.message || "Something went wrong");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -173,13 +272,8 @@ export default function StockAdjustmentsPage() {
     setSuccess("");
   }
 
-  const totalIn = adjustments.filter(
-    (item) => item.transaction_type === "ADJUSTMENT_IN"
-  ).length;
-
-  const totalOut = adjustments.filter(
-    (item) => item.transaction_type === "ADJUSTMENT_OUT"
-  ).length;
+  const totalIn = summary.totalIn;
+  const totalOut = summary.totalOut;
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-8">
@@ -209,7 +303,7 @@ export default function StockAdjustmentsPage() {
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-slate-500">Total Adjustments</p>
             <p className="mt-2 text-3xl font-bold text-slate-900">
-              {adjustments.length}
+              {totalRecords}
             </p>
           </div>
 
@@ -277,15 +371,8 @@ export default function StockAdjustmentsPage() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Product Name *
                 </label>
-                <input
-                  type="text"
-                  name="item_name"
-                  value={form.item_name}
-                  onChange={handleChange}
-                  placeholder="Enter product name"
-                  required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500"
-                />
+                <SmartProductSelector key={form.item_name} name="item_name" label="" required value={form.item_name}
+                  onChange={(item_name) => setForm((previous) => ({ ...previous, item_name }))} />
               </div>
 
               <div>
@@ -403,12 +490,37 @@ export default function StockAdjustmentsPage() {
 
             <button
               type="button"
-              onClick={loadAdjustments}
+              onClick={refreshAdjustments}
               disabled={loading}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
             >
               {loading ? "Refreshing..." : "↻ Refresh"}
             </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 sm:grid-cols-2 xl:grid-cols-6">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+              placeholder="Search product or remarks..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            />
+            <select value={companyFilter} onChange={(event) => { setCompanyFilter(event.target.value); setPage(1); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              <option value="ALL">All Companies</option>
+              {COMPANIES.map((company) => <option key={company.code} value={company.code}>{company.code}</option>)}
+            </select>
+            <select value={unitFilter} onChange={(event) => { setUnitFilter(event.target.value); setPage(1); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              <option value="ALL">All Units</option>
+              {UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+            </select>
+            <select value={movementFilter} onChange={(event) => { setMovementFilter(event.target.value); setPage(1); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              <option value="ALL">IN and OUT</option>
+              <option value="IN">Stock IN</option>
+              <option value="OUT">Stock OUT</option>
+            </select>
+            <input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} aria-label="Adjustment date from" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            <input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} aria-label="Adjustment date to" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
           </div>
 
           <div className="overflow-x-auto">
@@ -473,6 +585,19 @@ export default function StockAdjustmentsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-600">{totalRecords} matching adjustments · Page {page} of {Math.max(totalPages, 1)}</p>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-sm text-slate-600">Rows
+                <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="rounded-lg border border-slate-300 bg-white px-2 py-2">
+                  {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={loading || page <= 1} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-40">Previous</button>
+              <span className="text-sm font-semibold text-slate-700">{page} / {Math.max(totalPages, 1)}</span>
+              <button type="button" onClick={() => setPage((current) => Math.min(Math.max(totalPages, 1), current + 1))} disabled={loading || page >= totalPages} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-40">Next</button>
+            </div>
           </div>
         </div>
       </div>

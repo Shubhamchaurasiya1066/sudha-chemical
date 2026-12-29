@@ -1,10 +1,10 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import SmartProductSelector from "@/components/SmartProductSelector";
 
 const API_URL = "/api/inventory/opening-balances";
-const INVENTORY_API = "/api/inventory";
 
 const UNITS = ["L", "KG", "MT", "BAG"];
 
@@ -46,7 +46,6 @@ export default function OpeningBalancesPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [companies, setCompanies] = useState([]);
   const [openingBalances, setOpeningBalances] = useState([]);
-  const [products, setProducts] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -54,6 +53,14 @@ export default function OpeningBalancesPage() {
 
   const [search, setSearch] = useState("");
   const [companyFilter, setCompanyFilter] = useState("ALL");
+  const [unitFilter, setUnitFilter] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
@@ -64,84 +71,41 @@ export default function OpeningBalancesPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-
-    try {
-      const [openingResponse, inventoryResponse] = await Promise.all([
-        fetch(API_URL, { cache: "no-store" }),
-        fetch(INVENTORY_API, { cache: "no-store" }),
-      ]);
-
-      const openingData = await openingResponse.json();
-      const inventoryData = await inventoryResponse.json();
-
-      if (!openingResponse.ok || !openingData.success) {
-        throw new Error(
-          openingData.error || "Unable to load opening balances."
-        );
-      }
-
-      if (!inventoryResponse.ok) {
-        throw new Error(
-          inventoryData.error || "Unable to load inventory products."
-        );
-      }
-
-      setOpeningBalances(openingData.openingBalances || []);
-      setCompanies(openingData.companies || []);
-
-      const productNames = new Set();
-
-      (inventoryData.purchases || []).forEach((row) => {
-        if (row.item_name) productNames.add(row.item_name.trim());
-      });
-
-      (inventoryData.dispatches || []).forEach((row) => {
-        if (row.item_name) productNames.add(row.item_name.trim());
-      });
-
-      (inventoryData.inventory || []).forEach((row) => {
-        if (row.itemName) productNames.add(row.itemName.trim());
-      });
-
-      (openingData.openingBalances || []).forEach((row) => {
-        if (row.itemName) productNames.add(row.itemName.trim());
-      });
-
-      setProducts(
-        [...productNames].filter(Boolean).sort((a, b) => a.localeCompare(b))
-      );
-    } catch (error) {
-      showMessage(error.message || "Something went wrong.", "error");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-// eslint-disable-next-line react-hooks/set-state-in-effect -- This effect intentionally synchronizes state with an external source or route change.
-    loadData();
-  }, [loadData]);
+    const controller = new AbortController();
+    async function loadBalances() {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+        if (search.trim()) params.set("search", search.trim());
+        if (companyFilter !== "ALL") params.set("companyCode", companyFilter);
+        if (unitFilter !== "ALL") params.set("unit", unitFilter);
+        if (dateFrom) params.set("dateFrom", dateFrom);
+        if (dateTo) params.set("dateTo", dateTo);
+        const response = await fetch(`${API_URL}?${params}`, { cache: "no-store", signal: controller.signal });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || "Unable to load opening balances.");
+        setOpeningBalances(data.openingBalances || []);
+        setCompanies(data.companies || []);
+        setTotalRecords(Number(data.pagination?.totalRecords) || 0);
+        setTotalPages(Number(data.pagination?.totalPages) || 0);
+        if (data.pagination?.page && data.pagination.page !== page) setPage(data.pagination.page);
+      } catch (error) {
+        if (error.name !== "AbortError") showMessage(error.message || "Something went wrong.", "error");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    loadBalances();
+    return () => controller.abort();
+  }, [page, pageSize, search, companyFilter, unitFilter, dateFrom, dateTo, refreshKey]);
 
-  const filteredBalances = useMemo(() => {
-    const searchText = search.trim().toLowerCase();
+  const filteredBalances = openingBalances;
+  const totalEntries = totalRecords;
 
-    return openingBalances.filter((row) => {
-      const matchesCompany =
-        companyFilter === "ALL" || row.companyCode === companyFilter;
-
-      const matchesSearch =
-        !searchText ||
-        row.itemName?.toLowerCase().includes(searchText) ||
-        row.companyName?.toLowerCase().includes(searchText) ||
-        row.companyCode?.toLowerCase().includes(searchText);
-
-      return matchesCompany && matchesSearch;
-    });
-  }, [openingBalances, search, companyFilter]);
-
-  const totalEntries = openingBalances.length;
+  function refreshBalances() {
+    setRefreshKey((value) => value + 1);
+  }
 
   function updateField(field, value) {
     setForm((previous) => ({
@@ -213,7 +177,7 @@ export default function OpeningBalancesPage() {
       );
 
       resetForm();
-      await loadData();
+      refreshBalances();
     } catch (error) {
       showMessage(error.message || "Unable to save entry.", "error");
     } finally {
@@ -260,7 +224,7 @@ export default function OpeningBalancesPage() {
       }
 
       showMessage(data.message || "Opening balance deleted successfully.");
-      await loadData();
+      refreshBalances();
     } catch (error) {
       showMessage(error.message || "Unable to delete entry.", "error");
     }
@@ -294,7 +258,7 @@ export default function OpeningBalancesPage() {
 
             <button
               type="button"
-              onClick={loadData}
+              onClick={refreshBalances}
               disabled={loading}
               className="rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
             >
@@ -389,25 +353,8 @@ export default function OpeningBalancesPage() {
                   Product Name <span className="text-red-500">*</span>
                 </label>
 
-                <input
-                  list="opening-products"
-                  value={form.itemName}
-                  onChange={(e) => updateField("itemName", e.target.value)}
-                  placeholder="Search or enter product name"
-                  required
-                  autoComplete="off"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
-                />
-
-                <datalist id="opening-products">
-                  {products.map((product) => (
-                    <option key={product} value={product} />
-                  ))}
-                </datalist>
-
-                <p className="mt-1 text-xs text-slate-400">
-                  You can also enter a new product name.
-                </p>
+                <SmartProductSelector key={form.itemName} name="itemName" label="" required value={form.itemName}
+                  onChange={(itemName) => updateField("itemName", itemName)} />
               </div>
 
               {/* Unit */}
@@ -501,18 +448,18 @@ export default function OpeningBalancesPage() {
               View and manage all saved opening stock entries.
             </p>
 
-            <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <input
                 type="search"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                 placeholder="Search product or company..."
                 className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
               />
 
               <select
                 value={companyFilter}
-                onChange={(e) => setCompanyFilter(e.target.value)}
+                onChange={(e) => { setCompanyFilter(e.target.value); setPage(1); }}
                 className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
               >
                 <option value="ALL">All Companies</option>
@@ -522,6 +469,19 @@ export default function OpeningBalancesPage() {
                   </option>
                 ))}
               </select>
+
+              <select
+                value={unitFilter}
+                onChange={(e) => { setUnitFilter(e.target.value); setPage(1); }}
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
+                aria-label="Filter by unit"
+              >
+                <option value="ALL">All Units</option>
+                {UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+              </select>
+
+              <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} aria-label="Opening date from" className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
+              <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} aria-label="Opening date to" className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
             </div>
           </div>
 
@@ -565,7 +525,7 @@ export default function OpeningBalancesPage() {
                       className="transition hover:bg-slate-50"
                     >
                       <td className="px-5 py-4 font-medium text-slate-500">
-                        {index + 1}
+                        {(page - 1) * pageSize + index + 1}
                       </td>
 
                       <td className="px-5 py-4">
@@ -621,8 +581,25 @@ export default function OpeningBalancesPage() {
             </table>
           </div>
 
-          <div className="border-t border-slate-100 px-5 py-4 text-xs text-slate-500">
-            Showing {filteredBalances.length} of {openingBalances.length} entries
+          <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-600">
+              {totalRecords} matching entries · Page {page} of {Math.max(totalPages, 1)}
+            </p>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-sm text-slate-600">
+                Rows
+                <select
+                  value={pageSize}
+                  onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-2"
+                >
+                  {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={loading || page <= 1} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-40">Previous</button>
+              <span className="text-sm font-semibold text-slate-700">{page} / {Math.max(totalPages, 1)}</span>
+              <button type="button" onClick={() => setPage((current) => Math.min(Math.max(totalPages, 1), current + 1))} disabled={loading || page >= totalPages} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-40">Next</button>
+            </div>
           </div>
         </section>
 
@@ -636,4 +613,3 @@ export default function OpeningBalancesPage() {
     </main>
   );
 }
- 
