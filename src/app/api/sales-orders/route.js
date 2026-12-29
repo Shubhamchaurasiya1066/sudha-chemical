@@ -363,7 +363,6 @@ export async function POST(request) {
       shippingAddress,
       itemName,
       productId,
-      productId,
       qty,
       qtyUnit,
       rate,

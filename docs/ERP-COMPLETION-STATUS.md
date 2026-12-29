@@ -43,6 +43,17 @@ Last updated: 2026-12-29
 - Verified `product_id` UUID types across purchase, sales, dispatch, ledger, and monthly closing tables.
 - No migrations or schema changes were applied.
 
+## Phase 6 testing and build
+
+- Full tests: 118 passed, 0 failed.
+- ESLint: passed.
+- Production build: passed.
+- PostgreSQL 19 rollback-only purchase -> sales reservation -> partial dispatch -> inventory verification passed:
+  - Physical `15`
+  - Reserved `6`
+  - Available `9`
+- Rollback verification left zero fixture rows.
+
 ## Verification
 
 - Full tests: 112 passed, 0 failed.

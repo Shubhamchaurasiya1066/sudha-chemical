@@ -395,7 +395,6 @@ export async function POST(request) {
           manufacturerName,
           itemName,
           productId,
-          productId,
           hsnCode,
           packaging,
           qtyUnit,
