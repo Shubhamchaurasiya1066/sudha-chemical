@@ -18,7 +18,7 @@ import {
   parseAdjustmentPagination,
 } from '@/lib/adjustment-pagination.mjs';
 import { executeIdempotently } from '@/lib/idempotency.mjs';
-import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
+import { resolveActiveProductIdentity } from '@/lib/product-master-resolution.mjs';
 
 export async function GET(request) {
   try {
@@ -226,9 +226,10 @@ export async function POST(request) {
         } = validation.value;
 
         // Resolve Product Master identity exactly once.
-        const product = await resolveActiveProductName(
+        const product = await resolveActiveProductIdentity(
           run,
-          normalizedItemName
+          normalizedItemName,
+          body.productId
         );
 
         const transaction_type =

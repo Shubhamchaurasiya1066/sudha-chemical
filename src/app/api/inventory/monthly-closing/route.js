@@ -715,10 +715,10 @@ export async function POST(request) {
 // PATCH: Lock complete month
 export async function PATCH(request) {
   try {
-    const { error } = await requireAuth();
-    if (error) return error;
-
     const body = await request.json();
+    const unlock = body.action === 'unlock';
+    const { error } = await requireAuth(unlock ? ['admin'] : undefined);
+    if (error) return error;
 
     const details = getMonthDetails(
       body.year,
@@ -767,6 +767,22 @@ export async function PATCH(request) {
         `,
         [year, month]
       );
+
+      if (unlock) {
+        return await run(
+          `
+            UPDATE inventory_monthly_closings
+            SET
+              is_locked = FALSE,
+              updated_at = CURRENT_TIMESTAMP
+            WHERE closing_year = $1
+              AND closing_month = $2
+              AND is_locked = TRUE
+            RETURNING id
+          `,
+          [year, month]
+        );
+      }
 
       await validatePreviousMonth(run, details, targetBuckets);
 

@@ -2,7 +2,7 @@
 import { query, transaction } from '@/lib/db';
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/requireAuth';
-import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
+import { resolveActiveProductIdentity, resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
 import {
   normalizeInventoryUnit,
   normalizeInventoryDate,
@@ -362,6 +362,8 @@ export async function POST(request) {
       purchaseNumber,
       shippingAddress,
       itemName,
+      productId,
+      productId,
       qty,
       qtyUnit,
       rate,
@@ -434,7 +436,7 @@ export async function POST(request) {
 
     const result = await transaction(async (run) => {
       const product = getProductIdentity(
-        await resolveActiveProductName(run, itemName)
+        await resolveActiveProductIdentity(run, itemName, productId)
       );
 
       const bucket = {
@@ -635,14 +637,14 @@ export async function PUT(request) {
 
       let product;
 
-      if (submittedName === initial.item_name) {
+      if (submittedName === initial.item_name && !productId) {
         product = {
           productId: initial.product_id || null,
           canonicalName: initial.item_name,
         };
       } else {
         product = getProductIdentity(
-          await resolveActiveProductName(run, submittedName)
+          await resolveActiveProductIdentity(run, submittedName, productId)
         );
       }
 

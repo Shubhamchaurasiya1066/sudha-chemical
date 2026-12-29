@@ -44,6 +44,7 @@ const initialForm = {
   customerName: "",
   place: "",
   itemName: "",
+  productId: "",
   rate: "",
   gst: "18",
   qty: "",
@@ -187,6 +188,7 @@ export default function DispatchOrderPage() {
           customerName: sale.customerName || "",
           place: sale.place || "",
           itemName: sale.itemName || "",
+          productId: sale.productId || "",
           rate: sale.rate ?? "",
           gst: sale.gstExtra === false ? "0" : "18",
           qty: sale.remainingQty ?? "",
@@ -605,6 +607,7 @@ export default function DispatchOrderPage() {
       customerName: order.customerName || "",
       place: order.place || "",
       itemName: order.itemName || "",
+      productId: order.productId || "",
       rate: order.rate ?? "",
       gst: String(order.gst ?? "18"),
       qty: order.qty ?? "",
@@ -966,8 +969,8 @@ export default function DispatchOrderPage() {
                 </div>
               ) : (
                 <SmartProductSelector key={form.itemName} name="itemName" label="" required value={form.itemName}
-                  onChange={(itemName) => {
-                    setForm((previous) => ({ ...previous, itemName }));
+                  onChange={(itemName, product) => {
+                    setForm((previous) => ({ ...previous, itemName, productId: product?.id || "" }));
                     setErrors((previous) => ({ ...previous, itemName: "" }));
                   }} />
               )}

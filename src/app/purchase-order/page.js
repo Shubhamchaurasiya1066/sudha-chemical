@@ -104,6 +104,7 @@ const initialForm = {
     companyCode: "",
     manufacturerName: "",
     itemName: "",
+    productId: "",
     hsnCode: "",
     packaging: "",
     qty: "",
@@ -745,9 +746,10 @@ export default function PurchaseOrderPage() {
                                 </div>
 
                                 <SmartProductSelector key={form.itemName} name="itemName" label="Item Name" required value={form.itemName}
-                                    onChange={(itemName) => setForm((previous) => ({
+                                    onChange={(itemName, product) => setForm((previous) => ({
                                         ...previous,
                                         itemName,
+                                        productId: product?.id || "",
                                         ...(itemName ? { hsnCode: productHsnMap[itemName] || previous.hsnCode } : {}),
                                     }))} />
 

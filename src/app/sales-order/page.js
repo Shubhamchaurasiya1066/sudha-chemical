@@ -17,7 +17,7 @@ const initialForm = {
     qty: "", qtyUnit: "KG", filledBy: "", ipAddress: "",
     customerName: "", customerAddress: "", customerNumber: "", emailId: "",
     purchaseNumber: "", shippingAddress: "",
-    rate: "", freight: "", exFor: "", paymentTerms: "", itemName: "",
+    rate: "", freight: "", exFor: "", paymentTerms: "", itemName: "", productId: "",
     brokerName: "", brokerContactNumber: "", brokerEmailId: "",
     otherPersonName: "", gstExtra: false,
 };
@@ -115,14 +115,18 @@ export default function SalesOrderPage() {
     const availableItems = Array.from(
         new Map(
             matchingStock.map((stock) => [
-                `${stock.itemName}::${stock.unit}`,
+                `${stock.productId || "legacy"}::${stock.itemName}::${stock.unit}`,
                 stock,
             ])
         ).values()
     );
 
     // Selected item stock check
-    const selectedStock = availableItems.find(i => i.itemName === form.itemName && i.unit === form.qtyUnit);
+    const selectedStock = availableItems.find(i =>
+        i.itemName === form.itemName &&
+        i.unit === form.qtyUnit &&
+        (form.productId ? i.productId === form.productId : !i.productId)
+    );
     const currentAvailableQty = selectedStock ? selectedStock.availableQty : 0;
     const willBeNegative = form.qty && (currentAvailableQty - Number(form.qty) < 0);
 
@@ -595,7 +599,11 @@ export default function SalesOrderPage() {
 
                                 <div>
                                     <SmartProductSelector key={form.itemName} name="itemName" label="Item / Chemical Name" required value={form.itemName}
-                                        onChange={(itemName) => updateField({ target: { name: "itemName", value: itemName } })} />
+                                        onChange={(itemName, product) => setForm((previous) => ({
+                                            ...previous,
+                                            itemName,
+                                            productId: product?.id || "",
+                                        }))} />
                                     {errors.itemName && <p className="mt-1 text-xs text-red-600">{errors.itemName}</p>}
                                 </div>
 

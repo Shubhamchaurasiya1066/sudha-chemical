@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { resolveActiveProductName } from '../src/lib/product-master-resolution.mjs';
+import { resolveActiveProductIdentity, resolveActiveProductName } from '../src/lib/product-master-resolution.mjs';
 import { executeIdempotently, IdempotencyConflictError } from '../src/lib/idempotency.mjs';
 
 function mockRun({ canonical = [], aliases = [] } = {}) {
@@ -56,7 +56,7 @@ test('transaction write APIs resolve new products, preserve unchanged legacy nam
     '../src/app/api/inventory/adjustments/route.js',
   ];
   const sources = await Promise.all(paths.map((path) => readFile(new URL(path, import.meta.url), 'utf8')));
-  for (const source of sources) assert.match(source, /resolveActiveProductName/);
+  for (const source of sources) assert.match(source, /resolveActiveProduct(Name|Identity)/);
   for (const source of sources.slice(0, 4)) assert.match(source, /item_name/);
   assert.match(sources[0], /executeIdempotently[\s\S]*?\(run/);
   assert.match(sources[4], /executeIdempotently[\s\S]*?\(run/);
@@ -64,6 +64,24 @@ test('transaction write APIs resolve new products, preserve unchanged legacy nam
   assert.match(sources[2], /standaloneProduct|snapshot\.item_name|current\.item_name|dispatchSnapshot\.item_name/);
   assert.match(sources[3], /snapshot\.item_name|opening\.itemName/);
   assert.match(sources[0], /snapshot\.item_name|itemName\.trim/);
+});
+
+test('validates submitted UUID and name consistency without changing canonical identity', async () => {
+  const canonical = [{ id: '550e8400-e29b-41d4-a716-446655440000', canonical_name: 'Sulphuric Acid' }];
+  const run = async (sql) => sql.includes('product_master_aliases') ? [] : canonical;
+
+  assert.deepEqual(
+    await resolveActiveProductIdentity(run, 'Sulphuric Acid', canonical[0].id),
+    { productId: canonical[0].id, canonicalName: 'Sulphuric Acid' }
+  );
+  await assert.rejects(
+    resolveActiveProductIdentity(run, 'Sulphuric Acid', '550e8400-e29b-41d4-a716-446655440001'),
+    { status: 409 }
+  );
+  await assert.rejects(
+    resolveActiveProductIdentity(run, 'Sulphuric Acid', 'not-a-uuid'),
+    { status: 400 }
+  );
 });
 
 test('product resolution errors propagate before writes so the surrounding transaction can roll back', async () => {

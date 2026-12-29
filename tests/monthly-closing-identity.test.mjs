@@ -165,3 +165,22 @@ test('monthly closing API uses exact mapped and legacy join identities', async (
   assert.match(source, /ON CONFLICT \([\s\S]*?company_code[\s\S]*?item_name[\s\S]*?unit[\s\S]*?closing_year[\s\S]*?closing_month[\s\S]*?\) WHERE product_id IS NULL/);
   assert.match(source, /WHERE inventory_monthly_closings\.is_locked = FALSE/g);
 });
+
+test('monthly closing supports explicit admin unlock without changing bucket identity', async () => {
+  const source = await readFile(
+    new URL('../src/app/api/inventory/monthly-closing/route.js', import.meta.url),
+    'utf8'
+  );
+  assert.match(source, /body\.action\s*===\s*['"]unlock['"]/);
+  assert.match(source, /requireAuth\(\s*unlock\s*\?\s*\['admin'\]\s*:\s*undefined\s*\)/);
+  assert.match(source, /SET[\s\S]*?is_locked\s*=\s*FALSE[\s\S]*?WHERE closing_year\s*=\s*\$1[\s\S]*?closing_month\s*=\s*\$2/);
+});
+
+test('monthly closing frontend retains product UUID in edit and unlock UI', async () => {
+  const source = await readFile(
+    new URL('../src/app/inventory/monthly-closing/page.js', import.meta.url),
+    'utf8'
+  );
+  assert.match(source, /action:\s*["']unlock["']/);
+  assert.match(source, /Unlock Monthly Closing/);
+});

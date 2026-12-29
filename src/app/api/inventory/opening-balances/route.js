@@ -2,7 +2,7 @@
 import { query, transaction } from '@/lib/db';
 import { requireAuth } from '@/lib/requireAuth';
 import { NextResponse } from 'next/server';
-import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
+import { resolveActiveProductIdentity, resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
 import {
   normalizeInventoryUnit,
   normalizeInventoryDate,
@@ -46,6 +46,7 @@ function validatePayload(body) {
     .toUpperCase();
 
   const itemName = String(body.itemName || '').trim();
+  const productId = body.productId ? String(body.productId).trim() : null;
   const unit = normalizeInventoryUnit(body.unit);
   const quantity = Number(body.quantity);
   const openingDate = normalizeOpeningDate(body.openingDate);
@@ -65,6 +66,7 @@ function validatePayload(body) {
   return {
     companyCode,
     itemName,
+    productId,
     unit,
     quantity,
     openingDate,
@@ -338,9 +340,10 @@ export async function POST(request) {
     const opening = validatePayload(body);
 
     const result = await transaction(async (run) => {
-      const product = await resolveActiveProductName(
+      const product = await resolveActiveProductIdentity(
         run,
-        opening.itemName
+        opening.itemName,
+        opening.productId
       );
 
       opening.productId = product.productId;

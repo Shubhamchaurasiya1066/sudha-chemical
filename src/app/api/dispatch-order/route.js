@@ -18,7 +18,7 @@ import {
   parseDispatchOrderPagination,
 } from '@/lib/dispatch-order-pagination.mjs';
 import { executeIdempotently } from '@/lib/idempotency.mjs';
-import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
+import { resolveActiveProductIdentity, resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
 
 const VALID_COMPANIES = ['SCC', 'SCP', 'NAG', 'NAB'];
 const NON_INVENTORY_UNITS = ['CAN', 'CARBO'];
@@ -505,9 +505,10 @@ export async function POST(request) {
           }
         } else {
           standaloneProduct = getProductIdentity(
-            await resolveActiveProductName(
+            await resolveActiveProductIdentity(
               run,
-              text(body.itemName)
+              text(body.itemName),
+              body.productId
             )
           );
         }

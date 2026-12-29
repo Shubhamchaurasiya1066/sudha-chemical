@@ -1899,7 +1899,11 @@ async function generateAndPrint() {
                                     </label>
 
                                     <SmartProductSelector key={editingOrder.itemName} name="itemName" label="Item Name" required value={editingOrder.itemName || ""}
-                                        onChange={(itemName) => setEditingOrder((previous) => ({ ...previous, itemName }))} />
+                                        onChange={(itemName, product) => setEditingOrder((previous) => ({
+                                            ...previous,
+                                            itemName,
+                                            productId: product?.id || previous.productId || "",
+                                        }))} />
                                 </div>
 
                                 <div>

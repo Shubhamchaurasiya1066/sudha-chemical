@@ -1,0 +1,43 @@
+# ERP Completion Status
+
+Last updated: 2026-12-29
+
+## Completed
+
+- Local Git checkpoint created: `7154236`.
+- Product Master UUID identity is propagated from the smart selector in purchase, sales, dispatch, opening balance, and adjustment create/edit flows.
+- Purchase, sales, dispatch, opening balance, and adjustment backends accept and validate submitted product UUID/name consistency.
+- Sales stock selection and inventory financial aggregation use product UUID identity for mapped rows while retaining exact-name legacy identity.
+- Dispatch linked to a Sales Order inherits that order's product UUID.
+- Rollback-only PostgreSQL 19 integration testing passed against `sudha_chemicals_migration_test` on `127.0.0.1:5432`.
+- Focused tests, full tests, ESLint, and production build pass.
+
+## Phase 2 closure
+
+- Monthly closing frontend/backend verified for mapped `product_id` UUID identity and exact legacy `item_name` identity.
+- Carry-forward and upsert conflicts use company + product UUID + unit for mapped rows and company + exact item name + unit for legacy rows.
+- Monthly closing edit/create selectors now retain product UUID.
+- Purchase/sales edit APIs validate submitted UUID/name consistency and preserve existing legacy NULL identities.
+- Admin unlock operation added for previously locked monthly closing records; unlock preserves bucket identity.
+- Targeted Phase 2 closure tests: 30 passed.
+
+## Verification
+
+- Full tests: 112 passed, 0 failed.
+- ESLint: passed.
+- Production build: passed.
+- PostgreSQL integration:
+  - Database and host verified.
+  - Inventory route SQL passed.
+  - Available-stock route SQL passed.
+  - Purchase -> sales reservation -> partial dispatch -> inventory passed.
+  - Mapped/legacy identity and no duplicate buckets passed.
+  - Rollback verification left zero fixture rows.
+
+## Remaining Approval/Deployment Items
+
+- Confirm the four existing migrations have been applied to each target environment.
+- Run the duplicate precheck and migration verification before any deployment migration.
+- Validate authentication/authorization behavior for every mutation against the target deployment policy.
+- Perform browser-level smoke tests for create/edit flows.
+- No Aiven or production database connection was used.

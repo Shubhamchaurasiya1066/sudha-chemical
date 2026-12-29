@@ -26,6 +26,7 @@ function getToday() {
 const EMPTY_FORM = {
   companyCode: "SCC",
   itemName: "",
+  productId: "",
   unit: "MT",
   quantity: "",
   openingDate: getToday(),
@@ -189,6 +190,7 @@ export default function OpeningBalancesPage() {
     setForm({
       companyCode: row.companyCode,
       itemName: row.itemName,
+      productId: row.productId || "",
       unit: row.unit,
       quantity: String(row.quantity),
       openingDate: String(row.openingDate).slice(0, 10),
@@ -354,7 +356,11 @@ export default function OpeningBalancesPage() {
                 </label>
 
                 <SmartProductSelector key={form.itemName} name="itemName" label="" required value={form.itemName}
-                  onChange={(itemName) => updateField("itemName", itemName)} />
+                  onChange={(itemName, product) => setForm((previous) => ({
+                    ...previous,
+                    itemName,
+                    productId: product?.id || "",
+                  }))} />
               </div>
 
               {/* Unit */}

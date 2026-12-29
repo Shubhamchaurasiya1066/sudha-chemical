@@ -174,6 +174,51 @@ export default function MonthlyClosingPage() {
       return;
     }
 
+    async function handleUnlock() {
+      if (locking || generating || loading) return;
+
+      if (!isLocked) {
+        setError("This month is already unlocked.");
+        return;
+      }
+
+      const confirmed = window.confirm(
+        `Are you sure you want to UNLOCK ${formatMonth(year, month)}?`
+      );
+
+      if (!confirmed) return;
+
+      setLocking(true);
+      setError("");
+      setMessage("");
+
+      try {
+        const response = await fetch(
+          "/api/inventory/monthly-closing",
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              year: Number(year),
+              month: Number(month),
+              action: "unlock",
+            }),
+          }
+        );
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "Unable to unlock monthly closing.");
+        }
+        await loadRecords();
+        setMessage(`Monthly Closing for ${formatMonth(year, month)} has been unlocked.`);
+      } catch (err) {
+        setError(err.message || "Something went wrong.");
+      } finally {
+        setLocking(false);
+      }
+    }
+
     if (isLocked) {
       setError("This month is already locked.");
       return;
@@ -345,6 +390,16 @@ export default function MonthlyClosingPage() {
               >
                 {locking ? "Locking..." : "Lock Monthly Closing"}
               </button>
+              {isLocked && (
+                <button
+                  type="button"
+                  onClick={handleUnlock}
+                  disabled={loading || generating || locking}
+                  className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {locking ? "Working..." : "Unlock Monthly Closing"}
+                </button>
+              )}
             </div>
           </div>
         </div>

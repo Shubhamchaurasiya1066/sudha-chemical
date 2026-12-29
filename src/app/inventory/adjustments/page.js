@@ -59,6 +59,7 @@ export default function StockAdjustmentsPage() {
   const [form, setForm] = useState({
     company_code: "SCC",
     item_name: "",
+    product_id: "",
     adjustment_type: "IN",
     quantity: "",
     unit: "MT",
@@ -181,6 +182,7 @@ export default function StockAdjustmentsPage() {
         ...form,
         quantity: Number(form.quantity),
         item_name: form.item_name.trim(),
+        productId: form.product_id || null,
       };
       const serializedRequestBody = JSON.stringify(requestBody);
       const payloadHash = await hashAdjustmentPayload(serializedRequestBody);
@@ -242,6 +244,7 @@ export default function StockAdjustmentsPage() {
       setForm((prev) => ({
         ...prev,
         item_name: "",
+        product_id: "",
         quantity: "",
         remarks: "",
         transaction_date: getToday(),
@@ -261,6 +264,7 @@ export default function StockAdjustmentsPage() {
     setForm({
       company_code: "SCC",
       item_name: "",
+      product_id: "",
       adjustment_type: "IN",
       quantity: "",
       unit: "MT",
@@ -372,7 +376,11 @@ export default function StockAdjustmentsPage() {
                   Product Name *
                 </label>
                 <SmartProductSelector key={form.item_name} name="item_name" label="" required value={form.item_name}
-                  onChange={(item_name) => setForm((previous) => ({ ...previous, item_name }))} />
+                  onChange={(item_name, product) => setForm((previous) => ({
+                    ...previous,
+                    item_name,
+                    product_id: product?.id || "",
+                  }))} />
               </div>
 
               <div>

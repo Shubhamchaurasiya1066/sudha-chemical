@@ -20,7 +20,7 @@ import {
   purchaseOrderPaginationMetadata,
 } from '@/lib/purchase-order-pagination.mjs';
 import { executeIdempotently } from '@/lib/idempotency.mjs';
-import { resolveActiveProductName } from '@/lib/product-master-resolution.mjs';
+import { resolveActiveProductIdentity } from '@/lib/product-master-resolution.mjs';
 
 const COMPANIES = {
   SCC: 'SUDHA CHEMICAL COMPANY',
@@ -394,6 +394,8 @@ export async function POST(request) {
           companyCode,
           manufacturerName,
           itemName,
+          productId,
+          productId,
           hsnCode,
           packaging,
           qtyUnit,
@@ -415,7 +417,7 @@ export async function POST(request) {
         }
 
         const { quantity, price } = validatePurchase(body);
-        const product = await resolveActiveProductName(run, itemName);
+        const product = await resolveActiveProductIdentity(run, itemName, productId);
         const transactionDate = normalizeTransactionDate(orderDate);
         const companyName = COMPANIES[companyCode];
         const orderId = id || randomUUID();
@@ -666,16 +668,14 @@ export async function PUT(request) {
       let effectiveProductId = snapshot.product_id || null;
       let effectiveItemName = snapshot.item_name;
 
-      // Keep an existing legacy Product ID NULL when the name is unchanged.
-      // Resolve a Product Master identity only when the submitted name changes.
-      if (itemName.trim() !== snapshot.item_name) {
-        const product = await resolveActiveProductName(run, itemName);
+      const submittedIdentityIsMapped =
+        Boolean(productId) ||
+        itemName.trim() !== snapshot.item_name;
 
+      if (submittedIdentityIsMapped) {
+        const product = await resolveActiveProductIdentity(run, itemName, productId);
         effectiveProductId = product.productId;
-
-        if (product.productId !== snapshot.product_id) {
-          effectiveItemName = product.canonicalName;
-        }
+        effectiveItemName = product.canonicalName;
       }
 
       const buckets = [

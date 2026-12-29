@@ -28,10 +28,10 @@ function formatQty(value) {
   });
 }
 
-function makeKey(companyCode, itemName, unit) {
+function makeKey(companyCode, productId, itemName, unit) {
   return [
     String(companyCode || "").trim().toUpperCase(),
-    String(itemName || "").trim().toLowerCase(),
+    String(productId || `legacy:${String(itemName || "").trim().toLowerCase()}`),
     String(unit || "").trim().toUpperCase(),
   ].join("::");
 }
@@ -119,8 +119,8 @@ export default function InventoryPage() {
   const computedItems = useMemo(() => {
     const financialMap = new Map();
 
-    const ensureFinancial = (companyCode, itemName, unit) => {
-      const key = makeKey(companyCode, itemName, unit);
+    const ensureFinancial = (companyCode, productId, itemName, unit) => {
+      const key = makeKey(companyCode, productId, itemName, unit);
 
       if (!financialMap.has(key)) {
         financialMap.set(key, {
@@ -139,6 +139,7 @@ export default function InventoryPage() {
       if (!order) return;
 
       const companyCode = order.company_code || order.companyCode;
+      const productId = order.product_id || order.productId || null;
       const itemName = order.item_name || order.itemName;
       const unit = String(
         order.qty_unit || order.qtyUnit || ""
@@ -152,7 +153,7 @@ export default function InventoryPage() {
         return;
       }
 
-      const item = ensureFinancial(companyCode, itemName, unit);
+      const item = ensureFinancial(companyCode, productId, itemName, unit);
 
       const qty = getNumber(order.qty);
       const price = getNumber(
@@ -169,6 +170,7 @@ export default function InventoryPage() {
       if (!order) return;
 
       const companyCode = order.company_code || order.companyCode;
+      const productId = order.product_id || order.productId || null;
       const itemName = order.item_name || order.itemName;
       const unit = String(
         order.qty_unit || order.qtyUnit || ""
@@ -182,7 +184,7 @@ export default function InventoryPage() {
         return;
       }
 
-      const item = ensureFinancial(companyCode, itemName, unit);
+      const item = ensureFinancial(companyCode, productId, itemName, unit);
 
       const qty = getNumber(order.qty);
       const rate = getNumber(order.rate);
@@ -194,10 +196,11 @@ export default function InventoryPage() {
     // Merge financial data with authoritative Ledger balances.
     return inventory.map((stock) => {
       const companyCode = stock.companyCode;
+      const productId = stock.productId || null;
       const itemName = stock.itemName;
       const unit = String(stock.unit || "").toUpperCase();
 
-      const key = makeKey(companyCode, itemName, unit);
+      const key = makeKey(companyCode, productId, itemName, unit);
 
       const financial = financialMap.get(key) || {
         purchaseQty: 0,

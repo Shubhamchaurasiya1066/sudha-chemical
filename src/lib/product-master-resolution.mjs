@@ -79,3 +79,26 @@ export async function resolveActiveProductName(run, submittedName) {
     ),
   };
 }
+
+export async function resolveActiveProductIdentity(run, submittedName, submittedProductId) {
+  const resolvedByName = await resolveActiveProductName(run, submittedName);
+
+  if (!submittedProductId) return resolvedByName;
+
+  const productId = String(submittedProductId).trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+    const error = new Error('Product ID must be a valid UUID.');
+    error.status = 400;
+    throw error;
+  }
+
+  if (String(resolvedByName.productId).toLowerCase() !== productId.toLowerCase()) {
+    const error = new Error(
+      'Product ID and product name do not match an active Product Master item.'
+    );
+    error.status = 409;
+    throw error;
+  }
+
+  return resolvedByName;
+}
