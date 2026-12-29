@@ -29,6 +29,13 @@ Last updated: 2026-12-29
 - Added route-auth regression tests.
 - Targeted Phase 2/3 tests: 20 passed.
 
+## Phase 4 frontend integration
+
+- Verified all create/edit SmartProductSelector forms carry product UUID alongside canonical name.
+- Sales availability selection remains mapped/legacy identity aware.
+- Frontend product identity regression tests: 2 passed.
+- Browser automation was not available because Playwright is not installed and no browser test tooling is configured; browser smoke testing remains a human/deployment requirement.
+
 ## Verification
 
 - Full tests: 112 passed, 0 failed.
