@@ -599,6 +599,7 @@ export async function PUT(request) {
       id,
       manufacturerName,
       itemName,
+      productId,
       hsnCode,
       packaging,
       qtyUnit,

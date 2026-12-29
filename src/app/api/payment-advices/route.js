@@ -1,9 +1,13 @@
 import { query } from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/requireAuth';
 
 // 1. GET: Saare payment advices fetch karo (bills ke saath)
 export async function GET() {
   try {
+    const { error } = await requireAuth();
+    if (error) return error;
+
     const advices = await query({ query: 'SELECT * FROM payment_advices ORDER BY created_at DESC' });
     
     const adviceIds = advices.map((advice) => advice.id);
@@ -46,6 +50,9 @@ export async function GET() {
 // 2. POST: Naya payment advice save karo (bills ke saath)
 export async function POST(request) {
   try {
+    const { error } = await requireAuth(['admin', 'staff']);
+    if (error) return error;
+
     const body = await request.json();
     const {
       id, adviceNumber, partyName, totalAmount, paymentMode,
@@ -91,6 +98,9 @@ export async function POST(request) {
 // 3. DELETE: Advice aur uske bills delete karo
 export async function DELETE(request) {
   try {
+    const { error } = await requireAuth(['admin']);
+    if (error) return error;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 

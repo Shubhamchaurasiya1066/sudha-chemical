@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { requireAuth } from '@/lib/requireAuth';
 
 // Helper function: ISO string ya date ko YYYY-MM-DD me convert karne ke liye
 function formatDate(dateString) {
@@ -21,6 +22,9 @@ function formatDate(dateString) {
 // 1. GET: Saare transporters fetch karne ke liye
 export async function GET() {
     try {
+        const { error } = await requireAuth();
+        if (error) return error;
+
         const rows = await query({ query: 'SELECT * FROM transporters ORDER BY created_at DESC' });
         
         const data = rows.map(row => ({
@@ -58,6 +62,9 @@ export async function GET() {
 // 2. POST: Naya transporter add karne ke liye
 export async function POST(request) {
     try {
+        const { error } = await requireAuth(['admin', 'staff']);
+        if (error) return error;
+
         const body = await request.json();
         const { 
             transporterCode, transporterName, contactPerson, mobile, email, 
@@ -99,6 +106,9 @@ export async function POST(request) {
 // 3. PUT: Transporter update karne ke liye
 export async function PUT(request) {
     try {
+        const { error } = await requireAuth(['admin', 'staff']);
+        if (error) return error;
+
         const { searchParams } = new URL(request.url);
         const id = searchParams.get('id');
         
@@ -127,6 +137,9 @@ export async function PUT(request) {
 // 4. DELETE: Transporter delete karne ke liye
 export async function DELETE(request) {
     try {
+        const { error } = await requireAuth(['admin']);
+        if (error) return error;
+
         const { searchParams } = new URL(request.url);
         const id = searchParams.get('id');
 

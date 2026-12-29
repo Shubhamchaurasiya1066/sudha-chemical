@@ -554,6 +554,7 @@ export async function PUT(request) {
       purchaseNumber,
       shippingAddress,
       itemName,
+      productId,
       qty,
       qtyUnit,
       rate,

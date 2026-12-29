@@ -21,6 +21,14 @@ Last updated: 2026-12-29
 - Admin unlock operation added for previously locked monthly closing records; unlock preserves bucket identity.
 - Targeted Phase 2 closure tests: 30 passed.
 
+## Phase 3 security and backend audit
+
+- Added authentication guards to transporter and payment-advice GET/POST/DELETE routes.
+- Restricted destructive transporter/payment-advice deletion to admins.
+- Fixed purchase/sales edit routes to consume submitted product UUID and validate UUID/name consistency.
+- Added route-auth regression tests.
+- Targeted Phase 2/3 tests: 20 passed.
+
 ## Verification
 
 - Full tests: 112 passed, 0 failed.
