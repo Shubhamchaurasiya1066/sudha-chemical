@@ -128,6 +128,19 @@ Last updated: 2026-12-29
   - Browser smoke testing.
   - Target environment migration precheck and authorization sign-off.
 
+## Local PostgreSQL 19 authentication verification (2026-12-30)
+
+- Read-only identity command attempted:
+  - `C:\Program Files\PostgreSQL\19\bin\psql.exe -X -U postgres -h 127.0.0.1 -p 5432 -d sudha_chemicals_migration_test`
+- Password prompting was avoided for the follow-up attempt with `-w`.
+- Exact non-secret failure:
+  - `psql: error: connection to server at "127.0.0.1", port 5432 failed: fe_sendauth: no password supplied`
+- No password was requested, printed, reset, or exposed.
+- No database query beyond the attempted identity connection was executed.
+- No migrations, fixtures, schema changes, or data changes were performed.
+- PostgreSQL integration fixtures remain blocked pending a valid local
+  `postgres` authentication context for `sudha_chemicals_migration_test`.
+
 ## Remaining Approval/Deployment Items
 
 - Confirm the four existing migrations have been applied to each target environment.
