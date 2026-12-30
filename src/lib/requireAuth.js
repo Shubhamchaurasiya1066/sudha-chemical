@@ -24,6 +24,7 @@ export async function getAuthenticatedUser() {
       SELECT
         id,
         username,
+        name,
         role,
         can_manage_employees,
         can_manage_salary_slips,
@@ -52,6 +53,7 @@ export async function getAuthenticatedUser() {
   return {
     id: user.id,
     username: user.username,
+    name: user.name || user.username,
     role,
 
     permissions: {
@@ -68,7 +70,7 @@ export async function getAuthenticatedUser() {
 }
 
 // ==========================================
-// EXISTING ROLE-BASED AUTHENTICATION
+// ROLE-BASED AUTHENTICATION
 // ==========================================
 
 export async function requireAuth(
