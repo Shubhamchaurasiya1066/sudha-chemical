@@ -141,6 +141,36 @@ Last updated: 2026-12-29
 - PostgreSQL integration fixtures remain blocked pending a valid local
   `postgres` authentication context for `sudha_chemicals_migration_test`.
 
+## Approved Aiven migration execution (2026-12-30)
+
+- Connection target: existing Aiven DB_* configuration.
+- Database verified: `sudha_chemicals`.
+- Localhost and `migration_test` were not used.
+- Migration results:
+  - `2026-12-28_smart_product_master.sql`: APPLIED
+  - `2026-12-28_dispatch_post_idempotency.sql`: APPLIED
+  - `2026-12-29_inventory_product_identity_duplicate_precheck.sql`: APPLIED
+    read-only; 0 duplicate rows.
+  - `2026-12-29_inventory_product_identity.sql`: APPLIED
+- Schema verification:
+  - Product Master tables exist.
+  - Idempotency table exists.
+  - All six transactional/inventory `product_id` columns exist as nullable UUID.
+  - All six ON DELETE RESTRICT product foreign keys exist.
+  - Four mapped/legacy partial unique indexes exist.
+  - Both legacy conflicting unique constraints were removed.
+- Data preservation:
+  - Historical record counts remain unchanged:
+    Purchase 18, Sales 29, Dispatch 8, Opening 1, Ledger 7, Closing 3.
+  - All existing rows retain `product_id IS NULL`.
+  - No historical item-name rewrite or backfill was performed.
+- Post-migration tests:
+  - `npm test`: 118 passed, 0 failed.
+  - `npm run lint`: passed.
+  - `npm run build`: passed.
+- No production business test transactions were created.
+- No Aiven/production destructive SQL or unrelated migration was executed.
+
 ## Local PostgreSQL integration continuation (2026-12-30)
 
 - The local PostgreSQL 19 TCP endpoint and test database were confirmed
