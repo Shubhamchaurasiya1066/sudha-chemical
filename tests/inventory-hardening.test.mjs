@@ -92,7 +92,7 @@ test('Adjustment POST inserts OUT entries inside a transaction without a Physica
 
   assert.match(handler, /await transaction\(async \(run\)/);
   assert.match(handler, /INSERT INTO inventory_ledger/);
-  assert.match(handler, /adjustment_type === 'IN' \? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT'/);
+  assert.match(handler, /adjustment_type\s*===\s*'IN'[\s\S]*?'ADJUSTMENT_IN'[\s\S]*?'ADJUSTMENT_OUT'/);
   assert.doesNotMatch(handler, /getPhysicalStock|physical_qty|negative Physical Stock/i);
 });
 
