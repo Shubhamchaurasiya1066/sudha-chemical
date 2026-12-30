@@ -141,6 +141,23 @@ Last updated: 2026-12-29
 - PostgreSQL integration fixtures remain blocked pending a valid local
   `postgres` authentication context for `sudha_chemicals_migration_test`.
 
+## Local PostgreSQL integration continuation (2026-12-30)
+
+- The local PostgreSQL 19 TCP endpoint and test database were confirmed
+  by the user as manually verified.
+- Secure hidden password prompting was attempted through PowerShell
+  `Read-Host -AsSecureString`.
+- The execution environment returned:
+  - `Read-Host : Windows PowerShell is in NonInteractive mode. Read and Prompt functionality is not available.`
+- No password was requested, printed, reset, stored, or committed.
+- Because secure interactive password handling is unavailable, no Node.js or
+  `psql` authentication was retried with a password.
+- PostgreSQL integration fixtures for Product Master, Purchase Orders, Sales
+  Orders, Dispatch, Opening Balances, Adjustments, and Monthly Closing remain
+  unrun.
+- No migrations, schema changes, historical-record changes, or database writes
+  were performed.
+
 ## Remaining Approval/Deployment Items
 
 - Confirm the four existing migrations have been applied to each target environment.
