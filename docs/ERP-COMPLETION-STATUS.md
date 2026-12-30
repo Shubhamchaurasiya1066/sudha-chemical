@@ -165,3 +165,52 @@ Last updated: 2026-12-29
 - Validate authentication/authorization behavior for every mutation against the target deployment policy.
 - Perform browser-level smoke tests for create/edit flows.
 - No Aiven or production database connection was used.
+
+## Aiven production schema audit (2026-12-30)
+
+- Existing application DB configuration connected read-only to
+  `sudha_chemicals` on the configured Aiven PostgreSQL host.
+- Connected PostgreSQL version: 18.7.
+- No Aiven credentials or connection strings were printed or stored.
+- Aiven tables checked: purchase, sales, dispatch, opening, ledger, monthly
+  closing, Product Master and idempotency tables.
+- Product Master tables are absent:
+  - `public.product_master_products`
+  - `public.product_master_aliases`
+- `public.api_idempotency_requests` is absent.
+- `product_id` is absent from all six transactional/inventory tables.
+- Existing legacy unique constraints remain:
+  - `inventory_opening_balances_company_item_unit_date_key`
+  - `inventory_monthly_company_item_unit_period_key`
+- Existing inventory source uniqueness remains:
+  - `idx_inventory_ledger_source_unique`
+- Existing record counts inspected:
+  - Purchase Orders: 18
+  - Sales Orders: 29
+  - Dispatch Orders: 8
+  - Opening Balances: 1
+  - Inventory Ledger: 7
+  - Monthly Closings: 3
+- Duplicate legacy opening/closing precheck returned no rows.
+- Production schema is therefore **not compatible** with the current
+  Product Master/product-identity code.
+- No code changes were made because applying product-identity APIs before the
+  required schema migration would leave the ERP unusable against Aiven.
+- No migrations or production data changes were performed.
+
+## Required Aiven migration approval sequence
+
+1. Run `2026-12-29_inventory_product_identity_duplicate_precheck.sql`
+   read-only and confirm no rows.
+2. Apply `2026-12-28_smart_product_master.sql`.
+3. Apply `2026-12-28_dispatch_post_idempotency.sql`.
+4. Apply `2026-12-29_inventory_product_identity.sql`.
+
+The identity migration adds nullable `product_id` columns, exact
+ON DELETE RESTRICT foreign keys, and mapped/legacy partial unique indexes.
+It drops only the two exact legacy opening/closing unique constraints named
+above after verifying their definitions. No historical row backfill or
+item-name rewrite is included.
+
+Deployment remains blocked until the user explicitly approves and executes
+the migration sequence against Aiven.
