@@ -191,6 +191,28 @@ Last updated: 2026-12-29
 - No production business records or test fixtures were created.
 - No additional migrations or schema changes were performed.
 
+## Final manual-verification audit (2026-12-30)
+
+- Git commit `d3ae49dae42af79507d641a435266751825185f7` verified.
+- Worktree clean.
+- Localhost read-only Aiven identity verified:
+  - database `sudha_chemicals`
+  - Aiven host `168.144.93.160`
+  - PostgreSQL 18.7
+- Vercel CLI/deployment access unavailable in this environment.
+- Local and Vercel environment values could not be compared because Vercel
+  credentials/deployment access were unavailable.
+- Browser automation unavailable; no browser executable or Playwright/Puppeteer
+  package detected.
+- Running application login route: HTTP 200.
+- Protected API unauthorized probes: HTTP 401.
+- Automated tests: 123 passed, 0 failed.
+- ESLint: passed.
+- Production build: passed.
+- Authenticated Admin/Staff browser flows remain NOT TESTED.
+- Dashboard, all 21 module cards, responsive layouts, browser console/network,
+  and authenticated route workflows remain NOT TESTED.
+
 ## Comprehensive ERP module and Product Master completion (2026-12-30)
 
 - Added a centralized ERP module registry and permission-filtered Dashboard
