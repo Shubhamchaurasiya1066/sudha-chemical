@@ -171,6 +171,26 @@ Last updated: 2026-12-29
 - No production business test transactions were created.
 - No Aiven/production destructive SQL or unrelated migration was executed.
 
+## Application verification after Aiven migration (2026-12-30)
+
+- Read-only Aiven schema verification confirmed all Product Master,
+  idempotency, and transactional `product_id` objects required by the current
+  application code.
+- Exact legacy item-name preservation was corrected in Purchase, Sales,
+  Dispatch, and Opening Balance edit paths.
+- Purchase, Sales, Dispatch, Opening Balance, Adjustment, and Monthly Closing
+  source paths continue to use transactions, lock ordering, period checks,
+  mapped UUID identity, and exact legacy identity.
+- Authentication source audit confirmed protected ERP routes use
+  `requireAuth`/`requirePermission`; login/logout and public client-IP metadata
+  remain intentionally public.
+- Browser tooling was not available; no browser smoke tests were claimed.
+- Full tests after the code correction: 119 passed, 0 failed.
+- ESLint: passed.
+- Production build: passed.
+- No production business records or test fixtures were created.
+- No additional migrations or schema changes were performed.
+
 ## Local PostgreSQL integration continuation (2026-12-30)
 
 - The local PostgreSQL 19 TCP endpoint and test database were confirmed
