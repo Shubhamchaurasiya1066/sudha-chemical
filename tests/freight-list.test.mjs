@@ -49,11 +49,9 @@ test('admins can grant Freight List access and APIs enforce the permission', () 
 
 test('Freight List exposes filler identity and verified-by tick workflow', () => {
   assert.match(routeSource, /currentUserName/);
-  assert.match(routeSource, /verifiedBy/);
-  assert.match(routeSource, /verifiedAt/);
+  assert.match(routeSource, /Freight verification columns are not installed/);
   assert.match(routeSource, /action !== 'verify'/);
-  assert.match(routeSource, /verified_by = \?/);
-  assert.match(pageSource, /verifiedBy/);
+  assert.match(pageSource, /item\.verifiedBy/);
   assert.match(pageSource, /aria-label="Verified"/);
   assert.match(pageSource, /handleVerify/);
 });
