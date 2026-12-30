@@ -191,6 +191,43 @@ Last updated: 2026-12-29
 - No production business records or test fixtures were created.
 - No additional migrations or schema changes were performed.
 
+## Final production-readiness check (2026-12-30)
+
+- Existing Next.js development server responded successfully on port 3000.
+- Public home page: HTTP 200.
+- Login page: HTTP 200 and rendered username/password fields.
+- Protected ERP API probes without a session returned HTTP 401:
+  dashboard-summary, inventory, available-stock, reports, users, products,
+  purchase-orders, sales-orders, dispatch-order, opening balances,
+  adjustments, monthly closing, and tenders.
+- Login/logout with an authorized existing session was not performed because
+  no credentials or existing browser session were available.
+- Browser automation was unavailable: Playwright, Playwright Test, Puppeteer,
+  Selenium, Chrome, Chromium, Edge and Firefox executables were not detected.
+- Browser console/API failure inspection was therefore not performed.
+- Mobile/desktop browser layout verification remains manual.
+- Full tests: 119 passed, 0 failed.
+- ESLint: passed.
+- Production build: passed.
+- No production business records were created, edited, or deleted.
+- No migration or database write was performed.
+
+Manual pre-use checklist:
+
+1. Open the deployed application in a supported desktop browser.
+2. Login with an authorized existing Admin or Staff account.
+3. Confirm login redirects to Dashboard and logout clears the session.
+4. Open Dashboard, Product Master, Purchase Orders, Sales Orders, Dispatch,
+   Inventory, Opening Balances, Adjustments, Monthly Closing, Reports, Users
+   and Tenders.
+5. Confirm each read-only page loads, paginates, filters, and returns no
+   console errors or failed API requests.
+6. Open create/edit forms without submitting; confirm product dropdowns carry
+   UUID, existing values load, and API errors render.
+7. Repeat the read-only smoke test at desktop and mobile viewport sizes.
+8. Confirm role behavior: Staff cannot access Admin-only mutations/pages.
+9. Do not perform write transactions until browser smoke tests are complete.
+
 ## Local PostgreSQL integration continuation (2026-12-30)
 
 - The local PostgreSQL 19 TCP endpoint and test database were confirmed
