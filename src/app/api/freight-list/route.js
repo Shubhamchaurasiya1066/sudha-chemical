@@ -26,6 +26,8 @@ export async function GET() {
             contactNumber: row.contact_number || '',
             alternateNumber: row.alternate_number || '',
             filledBy: row.filled_by || '',
+            verifiedBy: row.verified_by || '',
+            verifiedAt: row.verified_at,
             createdAt: row.created_at,
         }));
         
@@ -33,6 +35,7 @@ export async function GET() {
             success: true,
             data,
             canManage: user.permissions.can_manage_freights,
+            currentUserName: user.name || user.username,
         });
     } catch (error) {
         console.error("GET Error:", error);
@@ -43,7 +46,7 @@ export async function GET() {
 // 2. POST: Naya freight add karne ke liye
 export async function POST(request) {
     try {
-        const { error } = await requireAuth(['admin', 'staff']);
+        const { user, error } = await requireAuth(['admin', 'staff']);
         if (error) return error;
 
         const body = await request.json();
@@ -69,7 +72,7 @@ export async function POST(request) {
                 itemName.trim(), 
                 contactNumber?.trim() || null, 
                 alternateNumber?.trim() || null,
-                filledBy.trim()
+                (user.name || user.username).trim()
             ]
         });
 
@@ -80,6 +83,40 @@ export async function POST(request) {
         }, { status: 201 });
     } catch (error) {
         console.error("POST Error:", error);
+        return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    }
+}
+
+export async function PATCH(request) {
+    try {
+        const { user, error } = await requirePermission('can_manage_freights');
+        if (error) return error;
+
+        const { searchParams } = new URL(request.url);
+        const id = searchParams.get('id');
+        const action = searchParams.get('action');
+
+        if (!id) return NextResponse.json({ success: false, message: 'ID missing' }, { status: 400 });
+        if (action !== 'verify') return NextResponse.json({ success: false, message: 'Invalid verification action.' }, { status: 400 });
+
+        const result = await query({
+            query: `UPDATE freights
+                SET verified_by = ?, verified_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                RETURNING id`,
+            values: [
+                (user.name || user.username).trim(),
+                id
+            ]
+        });
+
+        if (!result.length) {
+            return NextResponse.json({ success: false, message: 'Freight not found.' }, { status: 404 });
+        }
+
+        return NextResponse.json({ success: true, message: 'Freight verified.' });
+    } catch (error) {
+        console.error("PATCH Error:", error);
         return NextResponse.json({ success: false, message: error.message }, { status: 500 });
     }
 }

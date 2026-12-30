@@ -22,6 +22,7 @@ export default function FreightListPage() {
   const [notice, setNotice] = useState("");
   const [noticeType, setNoticeType] = useState("success");
   const [canManageFreights, setCanManageFreights] = useState(false);
+  const [currentUserName, setCurrentUserName] = useState("");
 
   const [showTransporterDropdown, setShowTransporterDropdown] = useState(false);
   const transporterWrapperRef = useRef(null);
@@ -47,6 +48,11 @@ export default function FreightListPage() {
       if (json.success && Array.isArray(json.data)) {
         setFreights(json.data);
         setCanManageFreights(json.canManage === true);
+        setCurrentUserName(json.currentUserName || "");
+        setForm((previous) => ({
+          ...previous,
+          filledBy: previous.filledBy || json.currentUserName || "",
+        }));
       }
     } catch (err) {
       console.error("Fetch error:", err);
@@ -206,6 +212,24 @@ export default function FreightListPage() {
       await fetchFreights();
       if (String(editingId) === String(item.id)) handleCancelEdit();
       showNotice("Freight deleted.");
+    } catch (err) {
+      console.error(err);
+      showNotice("Server error. Please try again.", "error");
+    }
+  };
+
+  const handleVerify = async (item) => {
+    try {
+      const res = await fetch(`${API_BASE}?id=${encodeURIComponent(item.id)}&action=verify`, {
+        method: "PATCH",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showNotice(json.message || "Verification failed.", "error");
+        return;
+      }
+      await fetchFreights();
+      showNotice("Freight verified successfully.");
     } catch (err) {
       console.error(err);
       showNotice("Server error. Please try again.", "error");
@@ -433,6 +457,7 @@ export default function FreightListPage() {
                   onChange={handleChange}
                   placeholder="Enter name"
                   className={inputClass}
+                  readOnly={Boolean(currentUserName)}
                   required
                 />
               </div>
@@ -489,13 +514,14 @@ export default function FreightListPage() {
                     <th className="px-4 py-3 font-bold whitespace-nowrap">Contact No.</th>
                     <th className="px-4 py-3 font-bold whitespace-nowrap">Alt. Number</th>
                     <th className="px-4 py-3 font-bold whitespace-nowrap">Freight Filled By</th>
+                    <th className="px-4 py-3 font-bold whitespace-nowrap">Verified By</th>
                     {canManageFreights && <th className="px-4 py-3 font-bold text-center whitespace-nowrap">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredFreights.length === 0 ? (
                     <tr>
-                      <td colSpan={canManageFreights ? 8 : 7} className="px-4 py-8 text-center text-slate-400">
+                      <td colSpan={canManageFreights ? 9 : 8} className="px-4 py-8 text-center text-slate-400">
                         Koi data nahi mila.
                       </td>
                     </tr>
@@ -511,10 +537,26 @@ export default function FreightListPage() {
                         <td className="px-4 py-3 whitespace-nowrap">{item.contactNumber || "-"}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{item.alternateNumber || "-"}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{item.filledBy || "-"}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {item.verifiedBy ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                              <span aria-label="Verified">✓</span>
+                              {item.verifiedBy}
+                            </span>
+                          ) : "-"}
+                        </td>
 
                         {canManageFreights && (
                           <td className="px-4 py-3 text-center">
                             <div className="flex items-center justify-center gap-2">
+                              {!item.verifiedBy && (
+                                <button
+                                  onClick={() => handleVerify(item)}
+                                  className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                                >
+                                  Verify
+                                </button>
+                              )}
                               <button
                                 onClick={() => beginEdit(item)}
                                 className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-600 hover:bg-blue-100"

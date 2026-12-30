@@ -47,6 +47,17 @@ test('admins can grant Freight List access and APIs enforce the permission', () 
   assert.match(pageSource, /canManageFreights &&/);
 });
 
+test('Freight List exposes filler identity and verified-by tick workflow', () => {
+  assert.match(routeSource, /currentUserName/);
+  assert.match(routeSource, /verifiedBy/);
+  assert.match(routeSource, /verifiedAt/);
+  assert.match(routeSource, /action !== 'verify'/);
+  assert.match(routeSource, /verified_by = \?/);
+  assert.match(pageSource, /verifiedBy/);
+  assert.match(pageSource, /aria-label="Verified"/);
+  assert.match(pageSource, /handleVerify/);
+});
+
 test('freight migration requires an explicit PostgreSQL URL and only adds the nullable field', () => {
   assert.match(migrationSource, /FREIGHT_LIST_MIGRATION_DATABASE_URL/);
   assert.match(migrationSource, /ADD COLUMN IF NOT EXISTS filled_by varchar\(255\)/);
