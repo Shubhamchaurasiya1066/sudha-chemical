@@ -33,10 +33,10 @@ export async function GET(request) {
         FROM public.product_master_products p
         LEFT JOIN public.product_master_aliases a ON a.product_id = p.id
         WHERE ($1::boolean OR p.is_active = TRUE)
-          AND ($2 = '' OR p.normalized_name LIKE $3 || '%' ESCAPE E'\\'
+          AND ($2 = '' OR p.normalized_name LIKE $3 || '%' ESCAPE '\\'
                OR EXISTS (SELECT 1 FROM public.product_master_aliases ax
                           WHERE ax.product_id = p.id
-                            AND ax.normalized_alias_key LIKE $3 || '%' ESCAPE E'\\'))
+                            AND ax.normalized_alias_key LIKE $3 || '%' ESCAPE '\\'))
         GROUP BY p.id
         ORDER BY p.normalized_name, p.id
         LIMIT $4

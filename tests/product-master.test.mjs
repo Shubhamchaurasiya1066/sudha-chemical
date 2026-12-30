@@ -59,6 +59,15 @@ test('database and API source enforce uniqueness and serialize matching-name cre
   assert.ok(route.indexOf('await lockName(run, normalizedName)') < route.indexOf('WHERE normalized_name = $1'));
 });
 
+test('Product Master search uses PostgreSQL-compatible LIKE escaping', async () => {
+  const route = await readFile(
+    new URL('../src/app/api/products/route.js', import.meta.url),
+    'utf8'
+  );
+  assert.doesNotMatch(route, /ESCAPE E'/);
+  assert.match(route, /ESCAPE '\\\\'/);
+});
+
 test('aliases are resolved before canonical product creation and conflicting aliases return 409', async () => {
   const route = await readFile(new URL('../src/app/api/products/route.js', import.meta.url), 'utf8');
   const aliasRoute = await readFile(new URL('../src/app/api/products/[id]/aliases/route.js', import.meta.url), 'utf8');
