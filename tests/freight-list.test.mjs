@@ -47,6 +47,15 @@ test('admins can grant Freight List access and APIs enforce the permission', () 
   assert.match(pageSource, /canManageFreights &&/);
 });
 
+test('Freight List item name supports saved dropdown options and manual entry', () => {
+  assert.match(pageSource, /showItemDropdown/);
+  assert.match(pageSource, /allItemNames/);
+  assert.match(pageSource, /setShowItemDropdown\(true\)/);
+  assert.match(pageSource, /setForm\(\(previous\) => \(\{ \.\.\.previous, itemName: item \}\)\)/);
+  assert.match(pageSource, /Type or select item name/);
+  assert.match(pageSource, /enter a new item/);
+});
+
 test('freight migration requires an explicit PostgreSQL URL and only adds the nullable field', () => {
   assert.match(migrationSource, /FREIGHT_LIST_MIGRATION_DATABASE_URL/);
   assert.match(migrationSource, /ADD COLUMN IF NOT EXISTS filled_by varchar\(255\)/);

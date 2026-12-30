@@ -25,6 +25,8 @@ export default function FreightListPage() {
 
   const [showTransporterDropdown, setShowTransporterDropdown] = useState(false);
   const transporterWrapperRef = useRef(null);
+  const [showItemDropdown, setShowItemDropdown] = useState(false);
+  const itemWrapperRef = useRef(null);
 
   const [form, setForm] = useState({
     fromPlace: "",
@@ -62,6 +64,9 @@ export default function FreightListPage() {
     function handleClickOutside(event) {
       if (transporterWrapperRef.current && !transporterWrapperRef.current.contains(event.target)) {
         setShowTransporterDropdown(false);
+      }
+      if (itemWrapperRef.current && !itemWrapperRef.current.contains(event.target)) {
+        setShowItemDropdown(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -232,6 +237,14 @@ export default function FreightListPage() {
     t.toLowerCase().includes(form.transporterName.toLowerCase())
   );
 
+  const allItemNames = Array.from(new Set([
+    ...freights.map(f => f.itemName).filter(Boolean),
+  ]));
+
+  const filteredItemOptions = allItemNames.filter(item =>
+    item.toLowerCase().includes(form.itemName.toLowerCase())
+  );
+
   const inputClass = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10";
   const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
 
@@ -349,15 +362,42 @@ export default function FreightListPage() {
                 )}
               </div>
 
-              <div>
+              <div className="relative" ref={itemWrapperRef}>
                 <label className={labelClass}>Item Name</label>
                 <input
                   name="itemName"
                   value={form.itemName}
                   onChange={handleChange}
-                  placeholder="e.g. CAUSTIC SODA FLAKES"
+                  onFocus={() => setShowItemDropdown(true)}
+                  placeholder="Type or select item name..."
                   className={inputClass}
+                  autoComplete="off"
                 />
+
+                {showItemDropdown && (
+                  <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {filteredItemOptions.length === 0 ? (
+                      <div className="p-3 text-sm text-slate-400">
+                        {form.itemName ? "No saved items found. You can enter a new item." : "Type a new item or select a saved item."}
+                      </div>
+                    ) : (
+                      <ul className="py-1">
+                        {filteredItemOptions.map((item) => (
+                          <li
+                            key={item}
+                            onClick={() => {
+                              setForm((previous) => ({ ...previous, itemName: item }));
+                              setShowItemDropdown(false);
+                            }}
+                            className="cursor-pointer px-4 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                          >
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
