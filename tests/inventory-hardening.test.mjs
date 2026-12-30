@@ -289,3 +289,17 @@ test('all exported inventory API handlers have source-level auth guards', async 
     }
   }
 });
+
+test('edit routes preserve exact legacy item_name instead of trimming it', async () => {
+  const cases = [
+    ['../src/app/api/purchase-orders/route.js', /submittedItemName\s*=\s*String\(itemName\s*\?\?\s*''\)/],
+    ['../src/app/api/sales-orders/route.js', /submittedName\s*=\s*String\(itemName\s*\?\?\s*''\)/],
+    ['../src/app/api/inventory/opening-balances/route.js', /const itemName = String\(body\.itemName \?\? ''\)/],
+    ['../src/app/api/dispatch-order/route.js', /const requestedItem = String\(body\.itemName \?\? ''\)/],
+  ];
+
+  for (const [path, pattern] of cases) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, pattern, path);
+  }
+});

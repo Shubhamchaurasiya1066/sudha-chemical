@@ -633,7 +633,7 @@ export async function PUT(request) {
 
       if (!initial) return { notFound: true };
 
-      const submittedName = String(itemName).trim();
+      const submittedName = String(itemName ?? '');
 
       let product;
 

@@ -45,7 +45,7 @@ function validatePayload(body) {
     .trim()
     .toUpperCase();
 
-  const itemName = String(body.itemName || '').trim();
+  const itemName = String(body.itemName ?? '');
   const productId = body.productId ? String(body.productId).trim() : null;
   const unit = normalizeInventoryUnit(body.unit);
   const quantity = Number(body.quantity);

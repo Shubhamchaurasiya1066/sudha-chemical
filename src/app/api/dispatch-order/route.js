@@ -766,7 +766,7 @@ export async function PUT(request) {
       let standaloneProduct = null;
 
       if (!saleSnapshot) {
-        const requestedItem = text(body.itemName);
+        const requestedItem = String(body.itemName ?? '');
 
         // Preserve the existing identity when the item snapshot
         // has not changed. Do not auto-map legacy NULL product IDs.

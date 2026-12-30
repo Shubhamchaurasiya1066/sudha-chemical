@@ -668,12 +668,13 @@ export async function PUT(request) {
       let effectiveProductId = snapshot.product_id || null;
       let effectiveItemName = snapshot.item_name;
 
+      const submittedItemName = String(itemName ?? '');
       const submittedIdentityIsMapped =
         Boolean(productId) ||
-        itemName.trim() !== snapshot.item_name;
+        submittedItemName !== snapshot.item_name;
 
       if (submittedIdentityIsMapped) {
-        const product = await resolveActiveProductIdentity(run, itemName, productId);
+        const product = await resolveActiveProductIdentity(run, submittedItemName, productId);
         effectiveProductId = product.productId;
         effectiveItemName = product.canonicalName;
       }
