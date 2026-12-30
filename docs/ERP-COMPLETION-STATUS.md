@@ -68,9 +68,26 @@ Last updated: 2026-12-29
 
 ## Verification
 
-- Full tests: 112 passed, 0 failed.
+- Canonical full test command: `npm test` (`node --test`).
+- Verified on 2026-12-30 from commit `e418e87de82cc3313f4f141b1aa71fce98753f72`:
+  - 17 test files discovered.
+  - 118 tests passed.
+  - 0 failed.
+  - 0 cancelled.
+  - 0 skipped.
+  - 0 todo.
+- The historical `112 passed` entry was a stale earlier run; it did not represent the
+  later committed test inventory. The later committed 118-test run is the reconciled
+  canonical result.
 - ESLint: passed.
 - Production build: passed.
+- PostgreSQL integration tests:
+  - No dedicated PostgreSQL integration test runner or migration script was present
+    in the repository test suite.
+  - The local database name `sudha_chemicals_migration_test` was documented as the
+    integration target, but no credentials were available for a read-only reconnect.
+  - No Aiven/production connection was attempted.
+  - No migrations or destructive database changes were run.
 - PostgreSQL integration:
   - Database and host verified.
   - Inventory route SQL passed.
