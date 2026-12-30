@@ -96,6 +96,38 @@ Last updated: 2026-12-29
   - Mapped/legacy identity and no duplicate buckets passed.
   - Rollback verification left zero fixture rows.
 
+## Final deployment-readiness reconciliation (2026-12-30)
+
+- Local PostgreSQL 19 service is running and TCP port `127.0.0.1:5432` is reachable.
+- Environment loading in `src/lib/db.js` and `src/lib/check-inventory-schema.mjs`
+  resolves database settings from `DATABASE_URL` or `DB_*`/`PG*` variables.
+- The current environment resolves to an Aiven host and therefore was not used.
+- A forced local test connection to `sudha_chemicals_migration_test` using the
+  configured database user and password failed with PostgreSQL `28P01`
+  (`password authentication failed`). The configured credentials belong to a
+  different/non-local PostgreSQL authentication context.
+- No password was requested, printed, or stored.
+- No database changes, migrations, or rollback fixtures were attempted.
+- PostgreSQL integration tests remain blocked until a local
+  `sudha_chemicals_migration_test` credential is available for the configured
+  local PostgreSQL 19 server.
+- Browser automation dependencies and browser executables were not found.
+- Browser smoke testing remains manual; no browser tests were claimed.
+- Authentication source verification:
+  - Session JWT is required for protected routes.
+  - Invalid/missing sessions return 401.
+  - Unsupported roles are rejected.
+  - Role restrictions return 403.
+  - Product create/edit/alias operations require Admin.
+  - Product reads allow Admin/Staff.
+  - Adjustment routes allow Admin/Staff.
+  - Monthly Closing unlock requires Admin.
+- Deployment blockers:
+  - Local test database credentials.
+  - Dedicated PostgreSQL rollback integration rerun.
+  - Browser smoke testing.
+  - Target environment migration precheck and authorization sign-off.
+
 ## Remaining Approval/Deployment Items
 
 - Confirm the four existing migrations have been applied to each target environment.
