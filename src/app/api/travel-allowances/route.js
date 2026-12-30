@@ -2,6 +2,7 @@ import { NextResponse, connection } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
 import { query, transaction } from '@/lib/db';
 import { verifyOrigin } from '@/lib/verifyOrigin';
+import { requireAuth } from '@/lib/requireAuth';
 
 const COMPANIES = [
   'SUDHA CORE CHEMICAL PRIVATE LTD., GWALIOR',
@@ -26,6 +27,8 @@ function handleError(error) {
 }
 async function authorize(request, write = false) {
   await connection();
+  const { error } = await requireAuth(['admin', 'staff']);
+  if (error) return error;
   return (write && verifyOrigin(request)) || null;
 }
 function text(value, label, max, required = false) {

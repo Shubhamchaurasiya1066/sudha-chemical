@@ -4,38 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import FinancialChart from "@/components/dashboard/FinancialChart";
-
-const modules = [
-  { title: "Supply Management", desc: "Stage 3 supply bills and receipts", href: "/tenders/supply", icon: "🚛", color: "from-emerald-500 to-teal-400" },
-  { title: "Awarded Tenders / PO", desc: "Stage 2 contracts & security deposits", href: "/tenders/awarded", icon: "📑", color: "from-blue-500 to-indigo-400" },
-  { title: "Tender Management", desc: "Manage tenders, bids & EMD", href: "/tenders", icon: "📋", color: "from-emerald-500 to-teal-400" },
-  { title: "Transporters", desc: "Manage transport & vehicles", href: "/transporters", icon: "🚚", color: "from-blue-500 to-cyan-400" },
-  { title: "Freight List", desc: "Freight rates & routes", href: "/freight-list", icon: "🏭", color: "from-emerald-500 to-teal-400" },
-  { title: "Customers", desc: "Customer directory", href: "/customers", icon: "👥", color: "from-violet-500 to-purple-400" },
-  { title: "Purchases", desc: "Company purchase orders", href: "/purchase-orders", icon: "🛒", color: "from-amber-500 to-orange-400" },
-  { title: "Sales", desc: "Customer sales orders", href: "/sales-orders", icon: "💰", color: "from-pink-500 to-rose-400" },
-  { title: "Company Purchases", desc: "Company-wise purchase analytics", href: "/company-purchases", icon: "🏢", color: "from-cyan-500 to-blue-400" },
-  { title: "Company Sales", desc: "Company-wise sales analytics", href: "/company-sales", icon: "🏢", color: "from-teal-500 to-emerald-400" },
-  { title: "Dispatch", desc: "Delivery & PDF challans", href: "/dispatch-order", icon: "📦", color: "from-indigo-500 to-blue-400" },
-  { title: "Order Book", desc: "Profit/Loss dashboard", href: "/sheet", icon: "📊", color: "from-rose-500 to-red-400" },
-  { title: "Inventory", desc: "Live stock & alerts", href: "/inventory", icon: "📦", color: "from-orange-500 to-amber-400" },
-  { title: "Employee Profile", desc: "Manage employee details & records", href: "/employee-profile", icon: "👨‍💼", color: "from-sky-500 to-blue-600", adminGroup: true },
-  { title: "Salary Slip", desc: "Generate & manage employee salary slips", href: "/salary-slip", icon: "💳", color: "from-emerald-500 to-green-600", adminGroup: true },
-  {
-  title: "Travelling Allowance",
-  desc: "Create and manage employee travelling bills",
-  href: "/travel-allowance",
-  icon: "✈️",
-  color: "from-cyan-500 to-teal-400",
-},
-  { title: "Users", desc: "Manage staff access", href: "/users", icon: "👥", color: "from-fuchsia-500 to-pink-400", adminGroup: true },
-];
+import { visibleErpModules } from "@/lib/erp-modules";
 const money = v => new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR",maximumFractionDigits:0}).format(Number(v)||0);
 
 export default function Home() {
   const router = useRouter();
   const [currentDate,setCurrentDate] = useState("");
   const [stats,setStats] = useState({purchase:0,sale:0,profit:0});
+  const [role,setRole] = useState("staff");
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
   const [collapsed,setCollapsed] = useState(false);
@@ -94,6 +70,7 @@ export default function Home() {
         if(!res.ok) throw new Error(res.status===403?"Financial analytics are restricted for your account.":"Unable to load financial analytics.");
         const data=await res.json();
         setStats({purchase:Number(data.purchase)||0,sale:Number(data.sale)||0,profit:Number(data.profit)||0});
+        setRole(data.role === "admin" ? "admin" : "staff");
       } catch(e){if(e.name!=="AbortError")setError(e.message);}
       finally {if(!controller.signal.aborted)setLoading(false);}
     }
@@ -102,6 +79,7 @@ export default function Home() {
   useEffect(()=>{if(!mobileOpen)return;const close=e=>{if(e.key==="Escape")setMobileOpen(false);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[mobileOpen]);
   async function handleLogout(){try{const res=await fetch("/api/auth/logout",{method:"POST"});if(!res.ok)throw new Error("Logout failed");router.push("/login");router.refresh();}catch(e){console.error(e);window.alert("Logout failed. Please try again.");}}
   const available = !loading && !error;
+  const modules = visibleErpModules(role);
   const percent = v => available && Number.isFinite(v) ? `${v.toFixed(1)}%` : "—";
   const margin = stats.sale > 0 ? stats.profit / stats.sale * 100 : NaN;
   const purchaseRatio = stats.sale > 0 ? stats.purchase / stats.sale * 100 : NaN;
@@ -122,10 +100,10 @@ export default function Home() {
         </div>
         <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-5">
           <p className={`mb-2 px-3 text-[10px] font-bold tracking-widest text-slate-500 ${collapsed?"lg:hidden":""}`}>WORKSPACE</p>
-          <div className="space-y-1">{navItem({title:"Dashboard",href:"/dashboard",icon:"▦"},true)}{modules.filter(m=>!m.adminGroup).map(m=>navItem(m))}</div>
+          <div className="space-y-1">{navItem({title:"Dashboard",href:"/dashboard",icon:"▦"},true)}{modules.filter(m=>m.group!=="Administration").map(m=>navItem(m))}</div>
           <div className="my-4 border-t border-white/10"/>
           <p className={`mb-2 px-3 text-[10px] font-bold tracking-widest text-slate-500 ${collapsed?"lg:hidden":""}`}>ADMINISTRATION</p>
-          <div className="space-y-1">{modules.filter(m=>m.adminGroup).map(m=>navItem(m))}</div>
+          <div className="space-y-1">{modules.filter(m=>m.group==="Administration").map(m=>navItem(m))}</div>
         </nav>
         <div className="border-t border-white/10 p-3"><button onClick={handleLogout} title="Logout" className="flex w-full items-center gap-3 rounded-xl bg-red-500/10 px-3 py-3 text-sm font-semibold text-red-400 hover:bg-red-500/20"><span className="w-6 shrink-0 text-center">↪</span><span className={collapsed?"lg:hidden":""}>Logout</span></button></div>
       </aside>
@@ -147,6 +125,35 @@ export default function Home() {
           <div className="mb-8 grid gap-4 md:grid-cols-3">
             {kpis.map(k=><article key={k.title} className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#111827] p-5 sm:p-6"><div className={`pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full blur-2xl ${k.glow}`}/><div className="relative flex items-center justify-between gap-2"><p className="text-sm font-medium text-slate-400">{k.title}</p><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl ${k.glow} ${k.color}`}>{k.icon}</span></div><h3 className={`relative mt-5 break-words text-2xl font-bold tracking-tight xl:text-3xl ${k.title==="Gross Profit"?k.color:"text-white"}`}>{loading?"...":error?"—":money(k.value)}</h3><p className="mt-3 text-xs text-slate-400">{k.label}</p></article>)}
           </div>
+          <section className="mb-8 rounded-3xl border border-white/10 bg-[#111827] p-5 sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-white">ERP Modules</h3>
+                <p className="mt-1 text-xs text-slate-400">Authorized modules available for your account</p>
+              </div>
+              <span className="text-xs text-slate-500">{modules.length} modules</span>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {modules.map((module) => (
+                <Link
+                  key={module.id}
+                  href={module.href}
+                  prefetch={false}
+                  className="group rounded-2xl border border-white/10 bg-[#0B1120] p-5 transition hover:-translate-y-0.5 hover:border-blue-400/40 hover:bg-white/[0.04]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className={`flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${module.color} text-xl text-white`}>
+                      {module.icon}
+                    </span>
+                    <span className="text-slate-500 transition group-hover:text-blue-300">→</span>
+                  </div>
+                  <h4 className="mt-4 font-bold text-white">{module.title}</h4>
+                  <p className="mt-2 text-sm leading-5 text-slate-400">{module.description}</p>
+                  <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-500">{module.group}</p>
+                </Link>
+              ))}
+            </div>
+          </section>
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <section className="min-w-0 rounded-2xl border border-white/10 bg-[#111827] p-5 sm:p-6"><div className="mb-8 flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-bold text-white">Financial Overview</h3><p className="mt-1 text-xs text-slate-400">Purchase and sales comparison</p></div><div className="flex gap-4 text-xs font-semibold"><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-violet-500"/>Purchase</span><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-blue-500"/>Sale</span></div></div><div className="h-[340px] w-full">{!available?<div className="flex h-full items-center justify-center text-sm text-slate-400">{loading?"Loading analytics...":"Financial analytics unavailable"}</div>:<FinancialChart purchase={stats.purchase} sale={stats.sale}/>}</div></section>
             <section className="rounded-2xl border border-white/10 bg-[#111827] p-5 sm:p-6"><h3 className="text-lg font-bold text-white">Performance insights</h3><p className="mt-1 text-xs text-slate-400">Calculated from dashboard totals</p><div className="mt-6 space-y-5">{[{title:"Gross profit margin",value:margin,color:margin<0?"bg-red-500":"bg-emerald-500",desc:"Gross profit ÷ sales revenue"},{title:"Purchase-to-sales ratio",value:purchaseRatio,color:"bg-violet-500",desc:"Purchases ÷ sales revenue"}].map(item=><div key={item.title} className="rounded-xl border border-white/5 bg-white/[0.03] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-300">{item.title}</p><strong className="text-xl text-white">{percent(item.value)}</strong></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10"><div className={`h-full rounded-full ${item.color}`} style={{width:`${available&&Number.isFinite(item.value)?Math.min(100,Math.max(0,item.value)):0}%`}}/></div><p className="mt-3 text-xs text-slate-500">{item.desc}</p></div>)}</div><p className="mt-5 text-xs leading-relaxed text-slate-500">Ratios are unavailable when sales revenue is zero or negative. Bars are limited to 0–100% for display.</p></section>

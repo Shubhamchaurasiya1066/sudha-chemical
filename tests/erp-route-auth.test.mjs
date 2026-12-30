@@ -33,3 +33,22 @@ test('purchase and sales edit routes consume submitted product UUID', async () =
     assert.match(source, /resolveActiveProductIdentity/);
   }
 });
+
+test('travel allowance routes require authenticated ERP access', async () => {
+  const source = await readFile(
+    new URL('../src/app/api/travel-allowances/route.js', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(source, /requireAuth/);
+  assert.match(source, /authorize\(request,\s*true\)/);
+});
+
+test('travel allowance employee lookup requires authenticated ERP access', async () => {
+  const source = await readFile(
+    new URL('../src/app/api/travel-allowances/employees/route.js', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(source, /requireAuth/);
+});

@@ -6,7 +6,7 @@ import { unstable_rethrow } from "next/navigation";
 
 export async function GET() {
   try {
-    const { error } = await requireAuth(["admin", "staff"]);
+    const { user, error } = await requireAuth(["admin", "staff"]);
     if (error) return error;
 
     const summary = await query({
@@ -34,6 +34,7 @@ export async function GET() {
         purchase,
         sale,
         profit: sale - purchase,
+        role: user.role,
       },
       {
         headers: { "Cache-Control": "private, no-store" },
