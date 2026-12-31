@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, transaction } from '@/lib/db';
-import { requireAuth } from '@/lib/requireAuth';
+import { requireAuth, requirePermission } from '@/lib/requireAuth';
 import { canonicalProductName, normalizeProductName, validateProductName, canManageProducts, resolveProductIdentity } from '@/lib/product-master.mjs';
 
 function productRow(row) {
@@ -43,7 +43,11 @@ export async function GET(request) {
       `,
       values: [includeInactive, search, normalizeProductName(search).replace(/[\\%_]/g, '\\$&'), limit],
     });
-    return NextResponse.json({ products: rows.map(productRow), canManage: canManageProducts(user.role) });
+    return NextResponse.json({
+      products: rows.map(productRow),
+      canManage: canManageProducts(user.role),
+      canCreate: user.permissions.can_create_products,
+    });
   } catch (dbError) {
     console.error('Product search failed:', dbError);
     return NextResponse.json({ error: 'Unable to search products.' }, { status: 500 });
@@ -51,7 +55,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const { user, error } = await requireAuth(['admin']);
+  const { user, error } = await requirePermission('can_create_products');
   if (error) return error;
   try {
     const body = await request.json();

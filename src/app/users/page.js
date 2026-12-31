@@ -73,32 +73,53 @@ export default function UsersPage() {
     }
   }
 
-  async function updateFreightPermission(user, canManageFreights) {
+  // field: API body ka naam, column: users list ka naam, label: message ke liye
+  async function updatePermission(user, { field, column, label }, allowed) {
     setPermissionSavingId(user.id);
+    setError('');
+    setSuccess('');
     try {
       const res = await fetch('/api/users', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: user.id, canManageFreights })
+        body: JSON.stringify({ id: user.id, [field]: allowed })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setError(data.message || 'Could not update Freight List access.');
+        setError(data.message || `Could not update ${label} access.`);
         return;
       }
 
       setUsers((current) => current.map((item) =>
         item.id === user.id
-          ? { ...item, can_manage_freights: canManageFreights }
+          ? { ...item, [column]: allowed }
           : item
       ));
-      setError('');
-      setSuccess(`${user.name} Freight List access ${canManageFreights ? 'enabled' : 'disabled'}.`);
+      setSuccess(`${user.name} ${label} access ${allowed ? 'enabled' : 'disabled'}.`);
     } catch {
-      setError('Network error while updating Freight List access.');
+      setError(`Network error while updating ${label} access.`);
     } finally {
       setPermissionSavingId(null);
     }
+  }
+
+  function renderPermission(user, permission, text) {
+    if (user.role === 'admin') {
+      return <span className="text-xs font-semibold text-violet-700">Always allowed</span>;
+    }
+
+    return (
+      <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <input
+          type="checkbox"
+          checked={user[permission.column] === true}
+          disabled={permissionSavingId !== null}
+          onChange={(event) => updatePermission(user, permission, event.target.checked)}
+          className="h-4 w-4 accent-emerald-600 disabled:opacity-50"
+        />
+        {permissionSavingId === user.id ? 'Saving...' : text}
+      </label>
+    );
   }
 
   // ✅ Password Reset handler
@@ -106,8 +127,8 @@ export default function UsersPage() {
     e.preventDefault();
     setResetError(""); setResetSuccess("");
 
-    if (newPassword.length < 4) {
-      setResetError("Password must be at least 4 characters.");
+    if (newPassword.length < 12 || newPassword.length > 72) {
+      setResetError("Password must be 12-72 characters.");
       return;
     }
 
@@ -148,7 +169,7 @@ export default function UsersPage() {
           {/* Form */}
           <div className="md:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 h-fit">
             <h2 className="text-lg font-bold mb-4">Add New User</h2>
-            
+
             {error && <div className="bg-red-50 text-red-700 text-xs font-bold p-3 rounded-lg mb-3">{error}</div>}
             {success && <div className="bg-emerald-50 text-emerald-700 text-xs font-bold p-3 rounded-lg mb-3">{success}</div>}
 
@@ -163,7 +184,7 @@ export default function UsersPage() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Password *</label>
-                <input required type="text" value={form.password} onChange={e => setForm({...form, password: e.target.value})} className="w-full border p-2.5 rounded-lg text-sm" placeholder="Min 4 chars" />
+                <input required type="text" minLength={12} maxLength={72} value={form.password} onChange={e => setForm({...form, password: e.target.value})} className="w-full border p-2.5 rounded-lg text-sm" placeholder="Min 12 chars" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Role</label>
@@ -179,22 +200,23 @@ export default function UsersPage() {
           </div>
 
           {/* Table */}
-          <div className="md:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <table className="w-full text-left text-sm">
+          <div className="md:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto h-fit">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b">
                 <tr>
                   <th className="px-5 py-4 font-bold">Name</th>
                   <th className="px-5 py-4 font-bold">Username</th>
                   <th className="px-5 py-4 font-bold">Role</th>
                   <th className="px-5 py-4 font-bold">Freight Edit/Delete</th>
+                  <th className="px-5 py-4 font-bold">Product Create</th>
                   <th className="px-5 py-4 font-bold text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={5} className="p-5 text-center">Loading...</td></tr>
+                  <tr><td colSpan={6} className="p-5 text-center">Loading...</td></tr>
                 ) : users.length === 0 ? (
-                  <tr><td colSpan={5} className="p-5 text-center text-slate-400">No users found.</td></tr>
+                  <tr><td colSpan={6} className="p-5 text-center text-slate-400">No users found.</td></tr>
                 ) : users.map(u => (
                   <tr key={u.id} className="hover:bg-slate-50">
                     <td className="px-5 py-4 font-semibold text-slate-800">{u.name}</td>
@@ -205,20 +227,10 @@ export default function UsersPage() {
                       </span>
                     </td>
                     <td className="px-5 py-4">
-                      {u.role === 'admin' ? (
-                        <span className="text-xs font-semibold text-violet-700">Always allowed</span>
-                      ) : (
-                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={u.can_manage_freights === true}
-                            disabled={permissionSavingId === u.id}
-                            onChange={(event) => updateFreightPermission(u, event.target.checked)}
-                            className="h-4 w-4 accent-emerald-600 disabled:opacity-50"
-                          />
-                          {permissionSavingId === u.id ? 'Saving...' : 'Allow edit/delete'}
-                        </label>
-                      )}
+                      {renderPermission(u, { field: 'canManageFreights', column: 'can_manage_freights', label: 'Freight List' }, 'Allow edit/delete')}
+                    </td>
+                    <td className="px-5 py-4">
+                      {renderPermission(u, { field: 'canCreateProducts', column: 'can_create_products', label: 'Product Create' }, 'Allow create')}
                     </td>
                     <td className="px-5 py-4 text-center">
                       <div className="flex justify-center gap-2">
@@ -255,7 +267,7 @@ export default function UsersPage() {
             <form onSubmit={handleResetPassword}>
               <div className="mb-4">
                 <label className="block text-xs font-bold text-slate-700 mb-1">New Password</label>
-                <input required type="text" value={newPassword} onChange={e => setNewPassword(e.target.value)} className="w-full border p-2.5 rounded-lg text-sm" placeholder="Enter new password" />
+                <input required type="text" minLength={12} maxLength={72} value={newPassword} onChange={e => setNewPassword(e.target.value)} className="w-full border p-2.5 rounded-lg text-sm" placeholder="Min 12 chars" />
               </div>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setResetUser(null)} className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>

@@ -1,4 +1,3 @@
-
 import 'server-only';
 import { cookies } from 'next/headers';
 import { decrypt } from '@/lib/auth';
@@ -28,7 +27,8 @@ export async function getAuthenticatedUser() {
         role,
         can_manage_employees,
         can_manage_salary_slips,
-        can_manage_freights
+        can_manage_freights,
+        can_create_products
       FROM users
       WHERE id = ?
       LIMIT 1
@@ -64,7 +64,10 @@ export async function getAuthenticatedUser() {
         isAdmin || user.can_manage_salary_slips === true,
 
       can_manage_freights:
-        isAdmin || user.can_manage_freights === true
+        isAdmin || user.can_manage_freights === true,
+
+      can_create_products:
+        isAdmin || user.can_create_products === true
     }
   };
 }
@@ -118,7 +121,8 @@ export async function requirePermission(permission) {
   const validPermissions = [
     'can_manage_employees',
     'can_manage_salary_slips',
-    'can_manage_freights'
+    'can_manage_freights',
+    'can_create_products'
   ];
 
   if (!validPermissions.includes(permission)) {

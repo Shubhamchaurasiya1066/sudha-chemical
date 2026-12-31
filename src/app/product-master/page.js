@@ -7,6 +7,7 @@ export default function ProductMasterPage() {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState([]);
   const [canManage, setCanManage] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -27,6 +28,7 @@ export default function ProductMasterPage() {
       if (!response.ok) throw new Error(data.error || "Unable to load products.");
       setProducts(data.products || []);
       setCanManage(data.canManage === true);
+      setCanCreate(data.canCreate === true);
     } catch (loadError) {
       if (loadError.name !== "AbortError") setError(loadError.message || "Unable to load products.");
     } finally {
@@ -45,7 +47,7 @@ export default function ProductMasterPage() {
 
   async function createProduct(event) {
     event.preventDefault();
-    if (!canManage) return;
+    if (!canCreate) return;
     setSaving(true);
     setError("");
     setMessage("");
@@ -131,7 +133,7 @@ export default function ProductMasterPage() {
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
 
-        {canManage && (
+        {canCreate && (
           <form onSubmit={createProduct} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-bold text-slate-900">Create Product</h2>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">

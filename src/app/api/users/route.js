@@ -1,4 +1,3 @@
-
 import { query } from '@/lib/db';
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/requireAuth';
@@ -36,7 +35,7 @@ export async function GET() {
 
     const users = await query({
       query: `
-        SELECT id, username, name, role, can_manage_freights, created_at
+        SELECT id, username, name, role, can_manage_freights, can_create_products, created_at
         FROM users
         ORDER BY created_at DESC
       `
@@ -129,7 +128,7 @@ export async function POST(request) {
   }
 }
 
-// 3. PATCH: Admin manages the Freight List permission for staff accounts.
+// 3. PATCH: Admin manages Freight List and Product Create permissions for staff.
 export async function PATCH(request) {
   try {
     const { error } = await requireAuth(['admin']);
@@ -140,18 +139,27 @@ export async function PATCH(request) {
 
     const body = await request.json();
     const id = validId(body?.id);
-    if (!id || typeof body?.canManageFreights !== 'boolean') {
-      return invalid('Valid user ID and Freight List access value required');
+    const hasFreights = typeof body?.canManageFreights === 'boolean';
+    const hasProducts = typeof body?.canCreateProducts === 'boolean';
+
+    if (!id || (!hasFreights && !hasProducts)) {
+      return invalid('Valid user ID and permission value required');
     }
 
+    // NULL means "keep the current value".
     const result = await query({
       query: `
         UPDATE users
-        SET can_manage_freights = ?
+        SET can_manage_freights = COALESCE(?, can_manage_freights),
+            can_create_products = COALESCE(?, can_create_products)
         WHERE id = ? AND role = 'staff'
-        RETURNING id, can_manage_freights
+        RETURNING id, can_manage_freights, can_create_products
       `,
-      values: [body.canManageFreights, id]
+      values: [
+        hasFreights ? body.canManageFreights : null,
+        hasProducts ? body.canCreateProducts : null,
+        id
+      ]
     });
 
     if (!result.length) {
