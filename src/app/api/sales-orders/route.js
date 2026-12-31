@@ -309,6 +309,7 @@ export async function GET(request) {
         exFor: row.ex_for,
         paymentTerms: row.payment_terms,
         gstExtra: Boolean(row.gst_extra),
+        gstDetails: row.gst_details || (row.gst_extra ? 'GST Extra' : ''),
         otherPersonName: row.other_person_name,
         brokerName: row.broker_name,
         brokerContactNumber: row.broker_contact,
@@ -370,6 +371,7 @@ export async function POST(request) {
       exFor,
       paymentTerms,
       gstExtra,
+      gstDetails,
       otherPersonName,
       brokerName,
       brokerContactNumber,
@@ -461,14 +463,14 @@ export async function POST(request) {
             customer_address, customer_number, customer_email,
             purchase_number, shipping_address, item_name, product_id,
             qty, qty_unit, rate, freight, ex_for, payment_terms,
-            gst_extra, other_person_name, broker_name,
+            gst_extra, gst_details, other_person_name, broker_name,
             broker_contact, broker_email, filled_by, order_date, status
           )
           VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, $10, $11, $12, $13, $14,
             $15, $16, $17, $18, $19, $20,
-            $21, $22, $23, $24, $25, $26, $27, $28
+            $21, $22, $23, $24, $25, $26, $27, $28, $29
           )
         `,
         [
@@ -492,7 +494,8 @@ export async function POST(request) {
           Number(freight || 0),
           exFor || null,
           paymentTerms || null,
-          Boolean(gstExtra),
+          Boolean(gstExtra || String(gstDetails ?? '').trim()),
+          String(gstDetails ?? '').trim() || null,
           otherPersonName || null,
           brokerName || null,
           brokerContactNumber || null,
@@ -561,6 +564,7 @@ export async function PUT(request) {
       exFor,
       paymentTerms,
       gstExtra,
+      gstDetails,
       otherPersonName,
       brokerName,
       brokerContactNumber,
@@ -752,13 +756,14 @@ export async function PUT(request) {
             ex_for = $17,
             payment_terms = $18,
             gst_extra = $19,
-            other_person_name = $20,
-            broker_name = $21,
-            broker_contact = $22,
-            broker_email = $23,
-            filled_by = $24,
-            order_date = $25
-          WHERE id = $26
+            gst_details = CASE WHEN $20::boolean THEN $21 ELSE gst_details END,
+            other_person_name = $22,
+            broker_name = $23,
+            broker_contact = $24,
+            broker_email = $25,
+            filled_by = $26,
+            order_date = $27
+          WHERE id = $28
         `,
         [
           companyCode,
@@ -779,7 +784,9 @@ export async function PUT(request) {
           Number(freight || 0),
           exFor || null,
           paymentTerms || null,
-          Boolean(gstExtra),
+          Boolean(gstExtra || String(gstDetails ?? '').trim()),
+          Object.prototype.hasOwnProperty.call(body, 'gstDetails'),
+          String(gstDetails ?? '').trim() || null,
           otherPersonName || null,
           brokerName || null,
           brokerContactNumber || null,

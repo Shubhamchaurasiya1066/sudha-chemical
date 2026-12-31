@@ -19,14 +19,14 @@ const initialForm = {
     purchaseNumber: "", shippingAddress: "",
     rate: "", freight: "", exFor: "", paymentTerms: "", itemName: "", productId: "",
     brokerName: "", brokerContactNumber: "", brokerEmailId: "",
-    otherPersonName: "", gstExtra: false,
+    otherPersonName: "", gstExtra: false, gstDetails: "",
 };
 
 const fields = [
     { name: "customerName", label: "Customer Name", placeholder: "Enter customer name", required: true },
     { name: "customerAddress", label: "Customer Address", placeholder: "Enter complete address", required: true, textarea: true },
-    { name: "customerNumber", label: "Customer Number", placeholder: "10-digit mobile number", type: "tel", required: true },
-    { name: "emailId", label: "Customer Email ID", placeholder: "customer@example.com", type: "email", required: true },
+    { name: "customerNumber", label: "Customer Number", placeholder: "10-digit mobile number", type: "tel" },
+    { name: "emailId", label: "Customer Email ID", placeholder: "customer@example.com", type: "email" },
     { name: "rate", label: "Rate (₹)", placeholder: "Enter rate", type: "number", required: true },
     { name: "freight", label: "Freight (₹)", placeholder: "Enter freight amount", type: "number", required: false },
     { name: "brokerName", label: "Broker Name", placeholder: "Enter broker name" },
@@ -205,14 +205,6 @@ export default function SalesOrderPage() {
             nextErrors.customerAddress = "Customer address is required.";
         }
 
-        if (!/^[0-9]{10}$/.test(form.customerNumber.trim())) {
-            nextErrors.customerNumber = "Enter a valid 10-digit mobile number.";
-        }
-
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.emailId.trim())) {
-            nextErrors.emailId = "Enter a valid email address.";
-        }
-
         if (form.rate === "" || Number(form.rate) < 0) {
             nextErrors.rate = "Enter a valid rate.";
         }
@@ -288,7 +280,7 @@ export default function SalesOrderPage() {
             const newOrder = {
                 ...form,
                 place: showDestinationField ? form.place : "",
-                freight: form.exFor === "For" ? 0 : Number(form.freight) || 0,
+                freight: form.exFor === "For" ? Number(form.freight) || 0 : 0,
                 ipAddress: capturedIpAddress,
                 orderNumber,
                 orderDate: form.orderDate,
@@ -660,6 +652,7 @@ export default function SalesOrderPage() {
                                         <option value="">Select option</option>
                                         <option value="Ex">Ex</option>
                                         <option value="For">For</option>
+                                        <option value="Other">Other</option>
                                     </select>
                                     {errors.exFor && <p className="mt-1 text-xs text-red-600">{errors.exFor}</p>}
                                 </div>
@@ -708,36 +701,23 @@ export default function SalesOrderPage() {
 
                             {form.exFor === "For" && (
                                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
-                                    ℹ️ <strong>Ex/For = &quot;For&quot;</strong> selected hai. Freight field nahi dikhega.
-                                    Freight sirf tab dikhta hai jab <strong>&quot;Ex&quot;</strong> select karo.
+                                    ℹ️ <strong>Ex/For = &quot;For&quot;</strong> selected hai. Freight amount enter kar sakte hain.
                                 </div>
                             )}
 
                             <div className="mt-5">
                                 <label className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 transition hover:border-blue-300 sm:p-4">
+                                    <span className="shrink-0 text-sm font-semibold text-slate-700">
+                                        GST Details
+                                    </span>
                                     <input
-                                        type="checkbox"
-                                        name="gstExtra"
-                                        checked={form.gstExtra}
-                                        onChange={(event) =>
-                                            setForm((previous) => ({
-                                                ...previous,
-                                                gstExtra: event.target.checked,
-                                            }))
-                                        }
-                                        className="h-5 w-5 rounded accent-blue-700"
+                                        type="text"
+                                        name="gstDetails"
+                                        value={form.gstDetails}
+                                        onChange={updateField}
+                                        placeholder="e.g. 5%, 12%, 18%, GST Extra / Inclusive"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                                     />
-                                    <span className="text-sm font-semibold text-slate-700">
-                                        GST Extra
-                                    </span>
-                                    <span
-                                        className={`sm:ml-auto rounded-full px-3 py-1 text-xs font-bold ${form.gstExtra
-                                            ? "bg-emerald-100 text-emerald-700"
-                                            : "bg-amber-100 text-amber-700"
-                                            }`}
-                                    >
-                                        {form.gstExtra ? "GST Extra" : "Not specified"}
-                                    </span>
                                 </label>
                             </div>
                         </section>
