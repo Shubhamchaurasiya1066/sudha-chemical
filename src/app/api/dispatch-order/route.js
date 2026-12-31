@@ -1,4 +1,3 @@
-
 import { query, transaction } from '@/lib/db';
 import {
   assertInventoryPeriodsOpen,
@@ -146,7 +145,7 @@ function mapOrder(row) {
     salesOrderId: row.sales_order_id || '',
     salesOrderNumber: row.sales_order_number || '',
     date: formatDate(row.date),
-    godownLocation: row.godown_location,
+    godownLocation: row.godown_location || '',
     customerName: row.customer_name,
     place: row.place,
     itemName: row.item_name,
@@ -289,9 +288,7 @@ function dispatchValues(body, sale, standaloneProduct = null) {
     );
   }
 
-  if (!text(body.godownLocation)) {
-    throw new Error('Godown location is required.');
-  }
+  // Location optional hai: khali hone par empty string save hogi.
 
   const requestedUnit = normalizeDispatchUnit(body.qtyUnit);
 

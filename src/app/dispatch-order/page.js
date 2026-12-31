@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
@@ -13,12 +12,7 @@ const COMPANIES = [
   { code: "NAB", name: "M/S NIRMAL AGENCIES (BILASPUR)" },
 ];
 
-const GODOWN_LOCATIONS = [
-  "Main Godown",
-  "Factory Godown",
-  "Warehouse A",
-  "Warehouse B",
-];
+const LOCATION_OPTIONS = ["Gwalior Warehouse", "Indore Warehouse"];
 
 const GST_OPTIONS = ["0", "5", "12", "18", "28"];
 
@@ -40,7 +34,7 @@ const initialForm = {
   companyCode: "",
   salesOrderId: "",
   date: new Date().toISOString().slice(0, 10),
-  godownLocation: GODOWN_LOCATIONS[0],
+  godownLocation: "",
   customerName: "",
   place: "",
   itemName: "",
@@ -448,7 +442,7 @@ export default function DispatchOrderPage() {
             <div style="width: 48%;">
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Customer Name:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.customerName)}</div></div>
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Place:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.place)}</div></div>
-              <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Godown:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.godownLocation)}</div></div>
+              <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Location:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.godownLocation || "-")}</div></div>
             </div>
             <div style="width: 48%;">
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Date:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${formatDate(orderData.date)}</div></div>
@@ -603,7 +597,7 @@ export default function DispatchOrderPage() {
       companyCode: order.companyCode || "",
       salesOrderId: order.salesOrderId || "",
       date: order.date || new Date().toISOString().slice(0, 10),
-      godownLocation: order.godownLocation || GODOWN_LOCATIONS[0],
+      godownLocation: order.godownLocation || "",
       customerName: order.customerName || "",
       place: order.place || "",
       itemName: order.itemName || "",
@@ -863,7 +857,7 @@ export default function DispatchOrderPage() {
 
               <p className="mt-1 text-xs text-slate-500">
                 Standalone Dispatch ke liye company select karna zaroori hai.
-                Godown location Inventory ko affect nahi karegi.
+                Location Inventory ko affect nahi karegi.
               </p>
             </div>
 
@@ -889,22 +883,26 @@ export default function DispatchOrderPage() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Godown Location <span className="text-red-500">*</span>
+                <label htmlFor="dispatch-location" className={labelClass}>
+                  Location
                 </label>
 
-                <select
+                <input
+                  id="dispatch-location"
                   name="godownLocation"
+                  list="location-options"
                   value={form.godownLocation}
                   onChange={updateField}
                   className={inputClass}
-                >
-                  {GODOWN_LOCATIONS.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc}
-                    </option>
+                  placeholder="Select karein ya type karein"
+                  autoComplete="off"
+                />
+
+                <datalist id="location-options">
+                  {LOCATION_OPTIONS.map((loc) => (
+                    <option key={loc} value={loc} />
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 
@@ -1402,8 +1400,7 @@ export default function DispatchOrderPage() {
                         </p>
 
                         <p className="text-xs text-slate-500">
-                          {o.paymentTerms || "-"} · Freight ₹
-                          {Number(o.freight || 0).toFixed(2)}
+                          {o.paymentTerms || "-"}
                         </p>
                       </td>
 
