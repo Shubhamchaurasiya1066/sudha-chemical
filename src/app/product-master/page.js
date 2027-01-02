@@ -138,14 +138,14 @@ export default function ProductMasterPage() {
         {canCreate && (
           <form onSubmit={createProduct} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-bold text-slate-900">Create Product</h2>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
               <input
                 value={canonicalName}
                 onChange={(event) => setCanonicalName(event.target.value)}
                 required
                 maxLength={200}
                 placeholder="Canonical product name"
-                className="flex-1 rounded-xl border border-slate-300 px-4 py-3"
+                className="min-w-0 w-full rounded-xl border border-slate-300 px-4 py-3"
               />
               <input
                 value={hsnCode}
@@ -154,7 +154,7 @@ export default function ProductMasterPage() {
                 pattern="[0-9]{4,8}"
                 maxLength={8}
                 placeholder="HSN Code"
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 sm:w-40"
+                className="min-w-0 w-full rounded-xl border border-slate-300 px-4 py-3"
               />
               <button disabled={saving} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white disabled:opacity-50">
                 Create
