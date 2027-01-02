@@ -102,6 +102,7 @@ export default function ViewTransportersPage() {
         item.itemName,
         item.pickupLocation,
         item.deliveryLocation,
+        item.formFilledBy,
       ]
         .filter(Boolean)
         .join(" ")
@@ -261,6 +262,7 @@ export default function ViewTransportersPage() {
       ["Dispatch Date", item.dispatchDate],
       ["Expected Delivery", item.expectedDelivery],
       ["Status", item.status],
+      ["Form Filled By", item.formFilledBy],
       ["Remarks", item.remarks],
     ];
 
@@ -407,16 +409,16 @@ export default function ViewTransportersPage() {
             <table className="w-full min-w-[1250px] text-left text-sm">
               <thead className="bg-slate-950 text-white">
                 <tr>
-                  {["Shipment", "Transporter", "Vehicle", "From Company", "To Company", "Item / Qty", "Freight", "Status", "Actions"].map((heading) => (
+                  {["Shipment", "Transporter", "Vehicle", "From Company", "To Company", "Item / Qty", "Freight", "Form Filled By", "Status", "Actions"].map((heading) => (
                     <th key={heading} className="px-4 py-4 font-semibold">{heading}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {!isReady ? (
-                  <tr><td colSpan={9} className="p-10 text-center text-slate-500">Loading records...</td></tr>
+                  <tr><td colSpan={10} className="p-10 text-center text-slate-500">Loading records...</td></tr>
                 ) : filteredShipments.length === 0 ? (
-                  <tr><td colSpan={9} className="p-10 text-center text-slate-500">No shipments found. Create a shipment from the new entry page.</td></tr>
+                  <tr><td colSpan={10} className="p-10 text-center text-slate-500">No shipments found. Create a shipment from the new entry page.</td></tr>
                 ) : filteredShipments.map((item) => (
                   <tr key={item.id} className="border-t border-slate-100 hover:bg-slate-50">
                     <td className="px-4 py-4 font-bold text-violet-700">{item.shipmentNumber}</td>
@@ -432,6 +434,7 @@ export default function ViewTransportersPage() {
                       <p className="mt-1 text-xs text-slate-500">{item.qty} {item.qtyUnit}</p>
                     </td>
                     <td className="px-4 py-4">₹{Number(item.freight || 0).toLocaleString("en-IN")}</td>
+                    <td className="px-4 py-4 font-semibold text-slate-700">{item.formFilledBy || "—"}</td>
                     <td className="px-4 py-4"><span className="rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-800">{item.status}</span></td>
                     <td className="px-4 py-4">
                       <div className="flex flex-wrap gap-2">
@@ -521,6 +524,7 @@ export default function ViewTransportersPage() {
                   ["Dispatch Date", selected.dispatchDate],
                   ["Expected Delivery", selected.expectedDelivery],
                   ["Status", selected.status],
+                  ["Form Filled By", selected.formFilledBy],
                   ["Remarks", selected.remarks],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl bg-slate-50 p-4">

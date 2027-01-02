@@ -1065,10 +1065,10 @@ async function generateAndPrint() {
 
             <footer class="signatures">
               <div>
-                Prepared By
+                Form Filled By
                 <br />
                 <span class="prepared-name">
-                  ${escapePrintHtml(savedOrder.preparedBy || "")}
+                  ${escapePrintHtml(savedOrder.formFilledBy || savedOrder.preparedBy || "")}
                 </span>
               </div>
 
@@ -1428,6 +1428,7 @@ async function generateAndPrint() {
                                             "Supplier / Place",
                                             "Item / HSN",
                                             "Quantity",
+                                            "Form Filled By",
                                             "Actual Price",
                                             "Discount",
                                             "Billing Price",
@@ -1497,6 +1498,10 @@ async function generateAndPrint() {
 
                                             <td className="px-5 py-5 text-sm font-semibold">
                                                 {order.qty ?? "—"} {order.qtyUnit || "KG"}
+                                            </td>
+
+                                            <td className="px-5 py-5 text-sm font-semibold text-slate-700">
+                                                {order.formFilledBy || order.preparedBy || "—"}
                                             </td>
 
                                             <td className="whitespace-nowrap px-5 py-5 text-sm">
@@ -2408,6 +2413,11 @@ async function generateAndPrint() {
                                             <Detail
                                                 label="Prepared By"
                                                 value={viewOrder.preparedBy}
+                                            />
+
+                                            <Detail
+                                                label="Form Filled By"
+                                                value={viewOrder.formFilledBy || viewOrder.preparedBy}
                                             />
 
                                             <Detail
