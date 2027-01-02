@@ -1065,10 +1065,10 @@ async function generateAndPrint() {
 
             <footer class="signatures">
               <div>
-                Form Filled By
+                Prepared By
                 <br />
                 <span class="prepared-name">
-                  ${escapePrintHtml(savedOrder.formFilledBy || savedOrder.preparedBy || "")}
+                  ${escapePrintHtml(savedOrder.preparedBy || "")}
                 </span>
               </div>
 
