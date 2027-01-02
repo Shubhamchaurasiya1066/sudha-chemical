@@ -158,6 +158,7 @@ function mapOrder(row) {
     paymentTerms: row.payment_terms || '',
     invoiceNumber: row.invoice_number || '',
     totalAmount: Number(row.total_amount),
+    formFilledBy: row.form_filled_by || '',
     createdAt: row.created_at,
   };
 }
@@ -167,7 +168,7 @@ function mapOrder(row) {
 // --------------------------------------------------
 export async function GET(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const { searchParams } = new URL(request.url);
@@ -217,6 +218,7 @@ export async function GET(request) {
     return NextResponse.json({
       success: true,
       orders: results.map(mapOrder),
+      currentUserName: user.name,
       pagination,
     });
   } catch (error) {
@@ -275,7 +277,7 @@ async function linkedSale(run, salesOrderId, dispatchId = null) {
 // --------------------------------------------------
 // Build Dispatch Values
 // --------------------------------------------------
-function dispatchValues(body, sale, standaloneProduct = null) {
+function dispatchValues(body, sale, standaloneProduct = null, formFilledBy = '') {
   const numbers = validateNumbers(body);
 
   if (
@@ -374,6 +376,7 @@ function dispatchValues(body, sale, standaloneProduct = null) {
       sale?.id || null,
       companyCode,
       productId,
+      formFilledBy,
     ],
   };
 }
@@ -445,7 +448,7 @@ async function saveDispatchLedger(run, dispatchId, dispatch) {
 // --------------------------------------------------
 export async function POST(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const body = await request.json();
@@ -559,7 +562,8 @@ export async function POST(request) {
             date: transactionDate,
           },
           sale,
-          standaloneProduct
+          standaloneProduct,
+          user.name
         );
 
         if (isInventoryUnit(dispatch.qtyUnit)) {
@@ -590,12 +594,13 @@ export async function POST(request) {
               total_amount,
               sales_order_id,
               company_code,
-              product_id
+              product_id,
+              form_filled_by
             )
             VALUES (
               $1, $2, $3, $4, $5, $6, $7,
               $8, $9, $10, $11, $12, $13, $14,
-              $15, $16, $17
+              $15, $16, $17, $18
             )
             RETURNING id
           `,
@@ -664,7 +669,7 @@ export async function POST(request) {
 // --------------------------------------------------
 export async function PUT(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const body = await request.json();
@@ -890,7 +895,8 @@ export async function PUT(request) {
           date: transactionDate,
         },
         sale,
-        standaloneProduct
+        standaloneProduct,
+        user.name
       );
 
       const previousLedgerRows = await run(
@@ -964,8 +970,9 @@ export async function PUT(request) {
             total_amount = $14,
             sales_order_id = $15,
             company_code = $16,
-            product_id = $17
-          WHERE id = $18
+            product_id = $17,
+            form_filled_by = $18
+          WHERE id = $19
         `,
         [...dispatch.values, id]
       );

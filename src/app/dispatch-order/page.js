@@ -47,6 +47,7 @@ const initialForm = {
   freight: "",
   paymentTerms: "",
   invoiceNumber: "",
+  formFilledBy: "",
 };
 
 const inputClass =
@@ -89,6 +90,7 @@ export default function DispatchOrderPage() {
   const [linkedSale, setLinkedSale] = useState(null);
   const [salesOrders, setSalesOrders] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [currentUserName, setCurrentUserName] = useState("");
   const ordersRequestRef = useRef(null);
   const createSubmissionInFlightRef = useRef(false);
   const pendingCreateRequestRef = useRef(null);
@@ -115,6 +117,7 @@ export default function DispatchOrderPage() {
       }
       const metadata = data.pagination || {};
       setOrders(data.orders);
+      setCurrentUserName(data.currentUserName || "");
       setTotalRecords(Number(metadata.totalRecords) || 0);
       setTotalPages(Number(metadata.totalPages) || 0);
       if (metadata.page && metadata.page !== page) setPage(metadata.page);
@@ -449,6 +452,7 @@ export default function DispatchOrderPage() {
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Transport:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.transportName)}</div></div>
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Invoice No.:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.invoiceNumber || "-")}</div></div>
               <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Payment Terms:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.paymentTerms || "-")}</div></div>
+              <div style="display: flex; margin-bottom: 8px;"><div style="font-weight: bold; width: 120px;">Form Filled By:</div><div style="flex: 1; border-bottom: 1px dotted #ccc; padding-left: 5px;">${escapeHtml(orderData.formFilledBy || "-")}</div></div>
             </div>
           </div>
 
@@ -583,7 +587,10 @@ export default function DispatchOrderPage() {
       return;
     }
 
-    await generatePDF(form);
+    await generatePDF({
+      ...form,
+      formFilledBy: editingId ? form.formFilledBy : currentUserName,
+    });
   }
 
   async function handleEdit(order) {
@@ -610,6 +617,7 @@ export default function DispatchOrderPage() {
       freight: order.freight ?? "",
       paymentTerms: order.paymentTerms || "",
       invoiceNumber: order.invoiceNumber || "",
+      formFilledBy: order.formFilledBy || "",
     });
 
     setEditingId(order.id);
@@ -1169,6 +1177,17 @@ export default function DispatchOrderPage() {
                   placeholder="e.g. INV-2026-001"
                 />
               </div>
+
+              <div>
+                <label className={labelClass}>Form Filled By</label>
+
+                <input
+                  name="formFilledBy"
+                  value={editingId ? form.formFilledBy : currentUserName}
+                  readOnly
+                  className={`${inputClass} bg-slate-100 text-slate-600`}
+                />
+              </div>
             </div>
 
             <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -1346,6 +1365,7 @@ export default function DispatchOrderPage() {
                     <th className="px-5 py-4 font-bold">Item</th>
                     <th className="px-5 py-4 font-bold">Qty</th>
                     <th className="px-5 py-4 font-bold">Invoice / Terms</th>
+                    <th className="px-5 py-4 font-bold">Form Filled By</th>
                     <th className="px-5 py-4 font-bold">Total Amount</th>
                     <th className="px-5 py-4 text-center font-bold">Actions</th>
                   </tr>
@@ -1402,6 +1422,10 @@ export default function DispatchOrderPage() {
                         <p className="text-xs text-slate-500">
                           {o.paymentTerms || "-"}
                         </p>
+                      </td>
+
+                      <td className="px-5 py-4 font-semibold text-slate-700">
+                        {o.formFilledBy || "-"}
                       </td>
 
                       <td className="px-5 py-4 font-bold text-emerald-700">
