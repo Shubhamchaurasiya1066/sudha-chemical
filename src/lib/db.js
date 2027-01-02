@@ -23,6 +23,7 @@ let pool = global.postgresPool;
 
 if (!pool) {
   const connectionString = process.env.DATABASE_URL;
+  const configuredMax = Number(process.env.DB_POOL_MAX);
 
   pool = new Pool({
     ...(connectionString
@@ -35,14 +36,20 @@ if (!pool) {
           port: Number(process.env.DB_PORT || process.env.PGPORT || 5432),
         }),
     ssl: sslConfig(),
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
+    max: Number.isInteger(configuredMax) && configuredMax > 0 ? configuredMax : 5,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 30_000,
+    query_timeout: 30_000,
+    statement_timeout: 30_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    global.postgresPool = pool;
-  }
+  pool.on('error', (error) => {
+    console.error('Unexpected PostgreSQL pool error:', error);
+  });
+
+  global.postgresPool = pool;
 }
 
 function postgresPlaceholders(sql) {
@@ -52,13 +59,37 @@ function postgresPlaceholders(sql) {
 
 // Preserve the existing query({ query, values }) interface used by every API.
 export async function query({ query: sql, values = [] }) {
-  try {
-    const result = await pool.query(postgresPlaceholders(sql), values);
-    return result.rows;
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw error;
+  const statement = postgresPlaceholders(sql);
+  const retryableCodes = new Set([
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'ETIMEDOUT',
+    'ENETUNREACH',
+    '57P01',
+    '57P02',
+    '57P03',
+  ]);
+  let lastError;
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const result = await pool.query(statement, values);
+      return result.rows;
+    } catch (error) {
+      lastError = error;
+      const message = String(error?.message || '');
+      const retryable =
+        retryableCodes.has(error?.code) ||
+        /connection (terminated|timeout)|terminating connection|too many clients/i.test(message);
+
+      if (!retryable || attempt === 3) break;
+
+      await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+    }
   }
+
+  console.error('Database Error:', lastError);
+  throw lastError;
 }
 
 // Append to existing lib/db.js (do not replace existing code).
