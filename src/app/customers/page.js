@@ -336,6 +336,91 @@ export default function CustomersPage() {
       .map(name => [name.trim().toLowerCase(), name.trim()])
   ).values());
 
+  const totalCustomers = customers.length;
+  const enduserCount = customers.filter((c) => c.customerType === "Enduser").length;
+  const traderCount = customers.filter((c) => c.customerType === "Trader").length;
+
+  function getCustomerExportRows() {
+    return customers.map((customer) => ({
+      "Customer Name": customer.customerName || "",
+      "Customer Type": customer.customerType || "",
+      "Contact Person": customer.contactPerson || "",
+      "Other Contact Person": customer.otherContactPerson || "",
+      "Contact Number": customer.contactNumber || "",
+      "Alternate Number": customer.alternateNumber || "",
+      "Store Contact": customer.storeContact || "",
+      "Purchase Contact": customer.purchaseContact || "",
+      "Accounts Contact": customer.accountsContact || "",
+      "Email IDs": (customer.emailIds || (customer.emailId ? [customer.emailId] : [])).filter(Boolean).join("; "),
+      "State": customer.state || "",
+      "City": customer.city || "",
+      "Factory Address": customer.factoryAddress || "",
+      "Office Address": customer.officeAddress || "",
+      "Month": customer.month || "",
+      "Products / Items": (customer.items || []).map((item) => item.itemName).filter(Boolean).join("; "),
+      "Quantity": (customer.items || []).map((item) => item.qty || "").join("; "),
+      "Unit": (customer.items || []).map((item) => item.unit || "").join("; "),
+    }));
+  }
+
+  function getExportFileDate() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  function exportCustomersExcel() {
+    if (!customers.length) return;
+    try {
+      // Excel-compatible HTML workbook; no additional npm package is required.
+      const rows = getCustomerExportRows();
+      const headers = Object.keys(rows[0] || {});
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
+      }[character]));
+      const headerHtml = headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("");
+      const bodyHtml = rows.map((row) => `<tr>${headers.map((header) => `<td>${escapeHtml(row[header])}</td>`).join("")}</tr>`).join("");
+      const workbookHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>table{border-collapse:collapse;font-family:Arial,sans-serif}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left;vertical-align:top}th{background:#e2e8f0;font-weight:bold}</style></head><body><table><thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></body></html>`;
+      const blob = new Blob(["\uFEFF", workbookHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `Sudha_Customers_${getExportFileDate()}.xls`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setNotice(`Excel export failed: ${error.message || "Please try again."}`);
+    }
+  }
+
+  function exportCustomersCsv() {
+    if (!customers.length) return;
+    try {
+      const rows = getCustomerExportRows();
+      const headers = Object.keys(rows[0] || {});
+      const escapeCsv = (value) => {
+        const text = String(value ?? "");
+        return `"${text.replace(/"/g, '""')}"`;
+      };
+      const csv = [headers.map(escapeCsv).join(","), ...rows.map((row) => headers.map((header) => escapeCsv(row[header])).join(","))].join("\r\n");
+      const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `Sudha_Customers_${getExportFileDate()}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setNotice(`CSV export failed: ${error.message || "Please try again."}`);
+    }
+  }
+
   const filteredCustomers = customers.filter((c) => {
     const q = search.toLowerCase();
     
@@ -385,14 +470,41 @@ export default function CustomersPage() {
           </div>
         )}
 
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-3xl font-black tracking-tight">Customer Directory</h1>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="🔍 Search name, city, month, or item..."
-            className={inputClass + " max-w-lg"}
-          />
+        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Customers</p>
+            <p className="mt-2 text-3xl font-black text-slate-900">{isReady ? totalCustomers : "—"}</p>
+            <p className="mt-1 text-xs text-slate-500">All saved customer records</p>
+          </div>
+          <div className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Endusers</p>
+            <p className="mt-2 text-3xl font-black text-violet-700">{isReady ? enduserCount : "—"}</p>
+            <p className="mt-1 text-xs text-slate-500">Registered enduser customers</p>
+          </div>
+          <div className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Traders</p>
+            <p className="mt-2 text-3xl font-black text-blue-700">{isReady ? traderCount : "—"}</p>
+            <p className="mt-1 text-xs text-slate-500">Registered trader customers</p>
+          </div>
+        </div>
+
+        <div className="mb-6 flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h1 className="text-3xl font-black tracking-tight">Customer Directory</h1>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={exportCustomersExcel} disabled={!isReady || customers.length === 0} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">Export Excel</button>
+              <button type="button" onClick={exportCustomersCsv} disabled={!isReady || customers.length === 0} className="rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">Export CSV</button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-semibold text-slate-500">Showing <span className="text-slate-900">{filteredCustomers.length}</span> of <span className="text-slate-900">{totalCustomers}</span> customers</p>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="🔍 Search name, city, month, or item..."
+              className={inputClass + " max-w-lg"}
+            />
+          </div>
         </div>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
