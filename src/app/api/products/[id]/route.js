@@ -15,7 +15,7 @@ export async function GET(request, { params }) {
   const { id } = await params;
   if (!PRODUCT_ID_PATTERN.test(id)) return NextResponse.json({ error: 'Invalid product ID.' }, { status: 400 });
   const rows = await query({
-    query: `SELECT p.id, p.canonical_name, p.is_active, p.created_at, p.updated_at,
+    query: `SELECT p.id, p.canonical_name, p.hsn_code, p.is_active, p.created_at, p.updated_at,
                    COALESCE(json_agg(a.alias_text ORDER BY a.alias_text) FILTER (WHERE a.id IS NOT NULL), '[]') AS aliases
             FROM public.product_master_products p LEFT JOIN public.product_master_aliases a ON a.product_id = p.id
             WHERE p.id = $1 AND ($2::boolean OR p.is_active = TRUE)
@@ -24,7 +24,7 @@ export async function GET(request, { params }) {
   });
   if (!rows.length) return NextResponse.json({ error: 'Product not found.' }, { status: 404 });
   return NextResponse.json({ product: {
-    id: rows[0].id, canonicalName: rows[0].canonical_name, isActive: rows[0].is_active,
+    id: rows[0].id, canonicalName: rows[0].canonical_name, hsnCode: rows[0].hsn_code || '', isActive: rows[0].is_active,
     createdAt: rows[0].created_at, updatedAt: rows[0].updated_at, aliases: rows[0].aliases || [],
   } });
 }
@@ -42,6 +42,19 @@ export async function PATCH(request, { params }) {
         const missing = new Error('Product not found.'); missing.status = 404; throw missing;
       }
       const current = currentRows[0];
+      if (typeof body.hsnCode === 'string' && Object.keys(body).every((key) => key === 'hsnCode')) {
+        const hsnCode = body.hsnCode.trim();
+        if (hsnCode && !/^\d{4,8}$/.test(hsnCode)) {
+          const invalid = new Error('HSN code must contain 4 to 8 digits.');
+          invalid.status = 400;
+          throw invalid;
+        }
+        const rows = await run(
+          `UPDATE public.product_master_products SET hsn_code = NULLIF($2, ''), updated_by = $3, updated_at = NOW() WHERE id = $1 RETURNING *`,
+          [id, hsnCode, user.id]
+        );
+        return rows[0];
+      }
       if (typeof body.isActive === 'boolean' && Object.keys(body).every((key) => key === 'isActive')) {
         const rows = await run(`UPDATE public.product_master_products SET is_active = $2, updated_by = $3, updated_at = NOW() WHERE id = $1 RETURNING *`, [id, body.isActive, user.id]);
         return rows[0];
@@ -66,10 +79,16 @@ export async function PATCH(request, { params }) {
           await run(`INSERT INTO public.product_master_aliases (product_id, alias_text, normalized_alias_key, created_by) VALUES ($1, $2, $3, $4)`, [id, current.canonical_name, normalizeProductName(current.canonical_name), user.id]);
         }
       }
-      const rows = await run(`UPDATE public.product_master_products SET canonical_name = $2, normalized_name = $3, updated_by = $4, updated_at = NOW() WHERE id = $1 RETURNING *`, [id, name, normalizedName, user.id]);
+      const hsnCode = typeof body.hsnCode === 'string' ? body.hsnCode.trim() : current.hsn_code || '';
+      if (hsnCode && !/^\d{4,8}$/.test(hsnCode)) {
+        const invalid = new Error('HSN code must contain 4 to 8 digits.');
+        invalid.status = 400;
+        throw invalid;
+      }
+      const rows = await run(`UPDATE public.product_master_products SET canonical_name = $2, normalized_name = $3, hsn_code = NULLIF($4, ''), updated_by = $5, updated_at = NOW() WHERE id = $1 RETURNING *`, [id, name, normalizedName, hsnCode, user.id]);
       return rows[0];
     });
-    return NextResponse.json({ product: { id: result.id, canonicalName: result.canonical_name, isActive: result.is_active, createdAt: result.created_at, updatedAt: result.updated_at } });
+    return NextResponse.json({ product: { id: result.id, canonicalName: result.canonical_name, hsnCode: result.hsn_code || '', isActive: result.is_active, createdAt: result.created_at, updatedAt: result.updated_at } });
   } catch (updateError) {
     if (updateError.status) return NextResponse.json({ error: updateError.message }, { status: updateError.status });
     console.error('Product update failed:', updateError);

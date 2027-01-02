@@ -13,6 +13,7 @@ export default function ProductMasterPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [canonicalName, setCanonicalName] = useState("");
+  const [hsnCode, setHsnCode] = useState("");
   const [aliasText, setAliasText] = useState("");
   const [selected, setSelected] = useState(null);
 
@@ -56,11 +57,12 @@ export default function ProductMasterPage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ canonicalName }),
+        body: JSON.stringify({ canonicalName, hsnCode }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to create product.");
       setCanonicalName("");
+      setHsnCode("");
       setMessage(data.existing ? "Product already exists." : "Product created.");
       await loadProducts(new AbortController().signal);
     } catch (saveError) {
@@ -145,6 +147,15 @@ export default function ProductMasterPage() {
                 placeholder="Canonical product name"
                 className="flex-1 rounded-xl border border-slate-300 px-4 py-3"
               />
+              <input
+                value={hsnCode}
+                onChange={(event) => setHsnCode(event.target.value)}
+                inputMode="numeric"
+                pattern="[0-9]{4,8}"
+                maxLength={8}
+                placeholder="HSN Code"
+                className="w-full rounded-xl border border-slate-300 px-4 py-3 sm:w-40"
+              />
               <button disabled={saving} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white disabled:opacity-50">
                 Create
               </button>
@@ -171,18 +182,23 @@ export default function ProductMasterPage() {
             <div className="mt-5 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr><th className="px-3 py-3">Product</th><th className="px-3 py-3">Aliases</th><th className="px-3 py-3">Status</th>{canManage && <th className="px-3 py-3">Actions</th>}</tr>
+                  <tr><th className="px-3 py-3">Product</th><th className="px-3 py-3">HSN Code</th><th className="px-3 py-3">Aliases</th><th className="px-3 py-3">Status</th>{canManage && <th className="px-3 py-3">Actions</th>}</tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {products.map((product) => (
                     <tr key={product.id}>
                       <td className="px-3 py-4 font-semibold text-slate-800">{product.canonicalName}</td>
+                      <td className="px-3 py-4 text-slate-700">{product.hsnCode || "—"}</td>
                       <td className="px-3 py-4 text-slate-600">{product.aliases?.join(", ") || "—"}</td>
                       <td className="px-3 py-4"><span className={product.isActive ? "text-emerald-700" : "text-slate-500"}>{product.isActive ? "Active" : "Inactive"}</span></td>
                       {canManage && (
                         <td className="px-3 py-4">
                           <div className="flex flex-wrap gap-2">
                             <button onClick={() => setSelected(product)} className="rounded-lg border border-slate-300 px-3 py-1.5">Alias</button>
+                            <button onClick={() => {
+                              const code = window.prompt("Enter HSN code", product.hsnCode || "");
+                              if (code !== null) updateProduct(product, { hsnCode: code });
+                            }} className="rounded-lg border border-slate-300 px-3 py-1.5">HSN</button>
                             <button onClick={() => {
                               const name = window.prompt("Rename product", product.canonicalName);
                               if (name && name !== product.canonicalName) updateProduct(product, { canonicalName: name });

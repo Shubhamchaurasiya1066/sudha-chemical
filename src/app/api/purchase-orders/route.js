@@ -136,8 +136,14 @@ async function getHsnCode(run, itemName, fallback = '') {
   const rows = await run(
     `
       SELECT hsn_code
+      FROM product_master_products
+      WHERE LOWER(TRIM(canonical_name)) = LOWER(TRIM($1))
+        AND NULLIF(TRIM(hsn_code), '') IS NOT NULL
+      UNION ALL
+      SELECT hsn_code
       FROM product_hsn_master
       WHERE LOWER(TRIM(product_name)) = LOWER(TRIM($1))
+        AND NULLIF(TRIM(hsn_code), '') IS NOT NULL
       LIMIT 1
     `,
     [itemName]
@@ -251,11 +257,17 @@ export async function GET(request) {
       const rows = await query({
         query: `
           SELECT hsn_code
+          FROM product_master_products
+          WHERE LOWER(TRIM(canonical_name)) = LOWER(TRIM(?))
+            AND NULLIF(TRIM(hsn_code), '') IS NOT NULL
+          UNION ALL
+          SELECT hsn_code
           FROM product_hsn_master
           WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?))
+            AND NULLIF(TRIM(hsn_code), '') IS NOT NULL
           LIMIT 1
         `,
-        values: [hsnForItem],
+        values: [hsnForItem, hsnForItem],
       });
 
       return NextResponse.json(

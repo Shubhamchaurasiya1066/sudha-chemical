@@ -37,21 +37,6 @@ const packagingOptions = [
     "50kg bag",
 ];
 
-// Product-wise HSN mapping
-const productHsnMap = {
-    "Sulphuric Acid (98%)": "28070010",
-    "Hydrochloric Acid (30-33%)": "28061000",
-    "Hydrogen Peroxide (50%)": "28470000",
-    "Hydrogen Peroxide (60%)": "28470000",
-    "Nitric Acid": "28080010",
-    "Phosphoric Acid": "28092010",
-    "Acetic Acid": "29152100",
-    "Caustic Soda Lye": "28151200",
-    "Soda Ash": "28362020",
-    "Cuastic Soda Flakes": "28151110",
-    "Citric Acid": "29181400",
-};
-
 const defaultManufacturers = [
     "DCM Shriram Industries Ltd.",
     "Grassim Industries Limited",
@@ -196,10 +181,6 @@ export default function PurchaseOrderPage() {
 
             if (name === "manufacturerName") {
                 next.place = "";
-            }
-
-            if (name === "itemName") {
-                next.hsnCode = productHsnMap[value] || "";
             }
 
             return next;
@@ -750,7 +731,7 @@ export default function PurchaseOrderPage() {
                                         ...previous,
                                         itemName,
                                         productId: product?.id || "",
-                                        ...(itemName ? { hsnCode: productHsnMap[itemName] || previous.hsnCode } : {}),
+                                        hsnCode: product?.hsnCode || "",
                                     }))} />
 
                                 <div>

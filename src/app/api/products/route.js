@@ -7,6 +7,7 @@ function productRow(row) {
   return {
     id: row.id,
     canonicalName: row.canonical_name,
+    hsnCode: row.hsn_code || '',
     isActive: row.is_active,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -28,7 +29,7 @@ export async function GET(request) {
   try {
     const rows = await query({
       query: `
-        SELECT p.id, p.canonical_name, p.is_active, p.created_at, p.updated_at,
+        SELECT p.id, p.canonical_name, p.hsn_code, p.is_active, p.created_at, p.updated_at,
                COALESCE(json_agg(a.alias_text ORDER BY a.alias_text) FILTER (WHERE a.id IS NOT NULL), '[]') AS aliases
         FROM public.product_master_products p
         LEFT JOIN public.product_master_aliases a ON a.product_id = p.id
@@ -61,6 +62,10 @@ export async function POST(request) {
     const body = await request.json();
     const validated = validateProductName(body?.canonicalName);
     if (validated.error) return NextResponse.json({ error: validated.error }, { status: 400 });
+    const hsnCode = String(body?.hsnCode || '').trim();
+    if (hsnCode && !/^\d{4,8}$/.test(hsnCode)) {
+      return NextResponse.json({ error: 'HSN code must contain 4 to 8 digits.' }, { status: 400 });
+    }
     const { name, normalizedName } = validated.value;
     const product = await transaction(async (run) => {
       await lockName(run, normalizedName);
@@ -74,9 +79,9 @@ export async function POST(request) {
       }
       if (match.product) return { ...match.product, existing: true };
       const rows = await run(
-        `INSERT INTO public.product_master_products (canonical_name, normalized_name, created_by, updated_by)
-         VALUES ($1, $2, $3, $3) RETURNING *`,
-        [name, normalizedName, user.id],
+        `INSERT INTO public.product_master_products (canonical_name, normalized_name, hsn_code, created_by, updated_by)
+         VALUES ($1, $2, NULLIF($3, ''), $4, $4) RETURNING *`,
+        [name, normalizedName, hsnCode, user.id],
       );
       return { ...rows[0], existing: false };
     });

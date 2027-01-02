@@ -218,8 +218,8 @@ export async function GET(request) {
     return NextResponse.json({
       success: true,
       orders: results.map(mapOrder),
-      currentUserName: user.name,
       pagination,
+      currentUserName: user.name,
     });
   } catch (error) {
     console.error('Dispatch GET error:', error);
