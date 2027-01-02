@@ -92,7 +92,7 @@ function getProductIdentity(product) {
 // --------------------------------------------------
 export async function GET(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const { searchParams } = new URL(request.url);
@@ -329,7 +329,7 @@ export async function GET(request) {
       };
     });
 
-    return NextResponse.json({ orders, pagination }, { status: 200 });
+    return NextResponse.json({ orders, pagination }, { status: 200, headers: { 'X-Current-User-Name': user.name } });
   } catch (error) {
     console.error('Sales Orders GET Error:', error);
 
@@ -345,7 +345,7 @@ export async function GET(request) {
 // --------------------------------------------------
 export async function POST(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const body = await request.json();
@@ -500,7 +500,7 @@ export async function POST(request) {
           brokerName || null,
           brokerContactNumber || null,
           brokerEmailId || null,
-          filledBy || null,
+          user.name,
           normalizedDate,
           'Pending',
         ]
@@ -539,7 +539,7 @@ export async function POST(request) {
 // --------------------------------------------------
 export async function PUT(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const body = await request.json();
@@ -791,7 +791,7 @@ export async function PUT(request) {
           brokerName || null,
           brokerContactNumber || null,
           brokerEmailId || null,
-          filledBy || null,
+          user.name,
           normalizedDate,
           id,
         ]

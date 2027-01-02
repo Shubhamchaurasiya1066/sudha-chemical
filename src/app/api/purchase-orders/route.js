@@ -78,6 +78,7 @@ function mapOrder(row) {
     grandTotal: row.grand_total == null ? null : Number(row.grand_total),
 
     preparedBy: row.prepared_by || '',
+    formFilledBy: row.form_filled_by || '',
     paymentTerms: row.payment_terms || '',
     validity: row.validity || '',
 
@@ -247,7 +248,7 @@ function ledgerBucket(row) {
 
 export async function GET(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const { searchParams } = new URL(request.url);
@@ -361,6 +362,7 @@ export async function GET(request) {
         pagination,
         totalOrders: Number(summaryRows[0]?.total_orders) || 0,
         totalBilling: Number(summaryRows[0]?.total_billing) || 0,
+        currentUserName: user.name,
       },
       { status: 200 }
     );
@@ -381,7 +383,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const body = await request.json();
@@ -505,11 +507,12 @@ export async function POST(request) {
               broker_contact,
               broker_email,
               ex_for,
-              order_date
+              order_date,
+              form_filled_by
             )
             VALUES (
               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-              $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
+              $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23
             )
           `,
           [
@@ -535,6 +538,7 @@ export async function POST(request) {
             brokerEmail || null,
             exFor || null,
             transactionDate,
+            user.name,
           ]
         );
 
@@ -601,7 +605,7 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
-    const { error } = await requireAuth();
+    const { user, error } = await requireAuth();
     if (error) return error;
 
     const body = await request.json();
@@ -828,8 +832,9 @@ export async function PUT(request) {
             broker_contact = $15,
             broker_email = $16,
             ex_for = $17,
-            order_date = $18
-          WHERE id = $19
+            order_date = $18,
+            form_filled_by = $19
+          WHERE id = $20
           RETURNING id
         `,
         [
@@ -851,6 +856,7 @@ export async function PUT(request) {
           brokerEmail || null,
           exFor || null,
           transactionDate,
+          user.name,
           id,
         ]
       );

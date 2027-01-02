@@ -115,9 +115,17 @@ const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
 
 export default function PurchaseOrderPage() {
     const [form, setForm] = useState(initialForm);
+    const [currentUserName, setCurrentUserName] = useState("");
     const [errors, setErrors] = useState({});
     const [notice, setNotice] = useState("");
     const [noticeType, setNoticeType] = useState("success");
+
+    useEffect(() => {
+        fetch("/api/purchase-orders")
+            .then((res) => res.json())
+            .then((data) => setCurrentUserName(data.currentUserName || ""))
+            .catch(() => {});
+    }, []);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const submitInFlightRef = useRef(false);
     const pendingPurchaseRequestRef = useRef(null);
@@ -756,6 +764,15 @@ export default function PurchaseOrderPage() {
                                     <p className="mt-1 text-xs text-slate-400">
                                         Product select करने पर HSN अपने-आप आएगा।
                                     </p>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>Form Filled By</label>
+                                    <input
+                                        value={currentUserName}
+                                        readOnly
+                                        className={`${inputClass} bg-slate-100 text-slate-600`}
+                                    />
                                 </div>
 
                                 {field(

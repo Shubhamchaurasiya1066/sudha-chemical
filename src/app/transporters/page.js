@@ -67,6 +67,7 @@ const labelClass =
 export default function TransportersPage() {
     const [form, setForm] = useState(initialForm);
     const [shipments, setShipments] = useState([]);
+    const [currentUserName, setCurrentUserName] = useState("");
     const [errors, setErrors] = useState({});
     const [notice, setNotice] = useState("");
     const [noticeType, setNoticeType] = useState("success");
@@ -78,6 +79,7 @@ export default function TransportersPage() {
                 const json = await res.json();
                 if (json.success && Array.isArray(json.data)) {
                     setShipments(json.data);
+                    setCurrentUserName(json.currentUserName || "");
                 }
             } catch (error) {
                 console.error("Failed to fetch shipments:", error);
@@ -383,6 +385,14 @@ export default function TransportersPage() {
                             </h3>
 
                             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                                <div>
+                                    <label className={labelClass}>Form Filled By</label>
+                                    <input
+                                        value={currentUserName}
+                                        readOnly
+                                        className={`${inputClass} bg-slate-100 text-slate-600`}
+                                    />
+                                </div>
                                 {field("transporterCode", "Transporter Code", {
                                     required: true,
                                     placeholder: "e.g. TR-001",

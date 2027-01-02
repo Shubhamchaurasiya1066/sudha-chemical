@@ -56,6 +56,7 @@ export default function SalesOrderPage() {
     const [form, setForm] = useState(initialForm);
     const [errors, setErrors] = useState({});
     const [success, setSuccess] = useState("");
+    const [currentUserName, setCurrentUserName] = useState("");
     
     // Stock States
     const [stockData, setStockData] = useState([]);
@@ -89,6 +90,12 @@ export default function SalesOrderPage() {
     useEffect(() => {
         fetch('/api/sales-orders?options=1').then((res) => res.json()).then((data) => {
             if (data.options) setSavedOrderOptions(data.options);
+        }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        fetch('/api/sales-orders').then((res) => {
+            setCurrentUserName(res.headers.get("X-Current-User-Name") || "");
         }).catch(() => {});
     }, []);
 
@@ -236,10 +243,6 @@ export default function SalesOrderPage() {
             !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.brokerEmailId.trim())
         ) {
             nextErrors.brokerEmailId = "Enter a valid broker email address.";
-        }
-
-        if (!form.filledBy.trim()) {
-            nextErrors.filledBy = "Please enter the name of the person filling the form.";
         }
 
         return nextErrors;
@@ -736,14 +739,9 @@ export default function SalesOrderPage() {
                                 id="filledBy"
                                 name="filledBy"
                                 type="text"
-                                value={form.filledBy}
-                                onChange={updateField}
-                                placeholder="Enter employee name"
-                                required
-                                className={`w-full rounded-xl border bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 ${errors.filledBy
-                                    ? "border-red-400"
-                                    : "border-slate-200"
-                                    }`}
+                                value={currentUserName}
+                                readOnly
+                                className="w-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-600"
                             />
 
                             {errors.filledBy && (

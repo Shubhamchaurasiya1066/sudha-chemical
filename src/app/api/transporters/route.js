@@ -22,7 +22,7 @@ function formatDate(dateString) {
 // 1. GET: Saare transporters fetch karne ke liye
 export async function GET() {
     try {
-        const { error } = await requireAuth();
+        const { user, error } = await requireAuth();
         if (error) return error;
 
         const rows = await query({ query: 'SELECT * FROM transporters ORDER BY created_at DESC' });
@@ -50,10 +50,11 @@ export async function GET() {
             expectedDelivery: row.expected_delivery || '',
             status: row.status, 
             remarks: row.remarks || '', 
+            formFilledBy: row.form_filled_by || '',
             createdAt: row.created_at,
         }));
         
-        return NextResponse.json({ success: true, data });
+        return NextResponse.json({ success: true, data, currentUserName: user.name });
     } catch (error) {
         return NextResponse.json({ success: false, message: error.message }, { status: 500 });
     }
@@ -62,7 +63,7 @@ export async function GET() {
 // 2. POST: Naya transporter add karne ke liye
 export async function POST(request) {
     try {
-        const { error } = await requireAuth(['admin', 'staff']);
+        const { user, error } = await requireAuth(['admin', 'staff']);
         if (error) return error;
 
         const body = await request.json();
@@ -87,13 +88,13 @@ export async function POST(request) {
         const shipmentNumber = `SH-${year}-${String(countRows[0].total + 1).padStart(4, '0')}`;
 
         const result = await query({
-            query: `INSERT INTO transporters (shipment_number, transporter_code, transporter_name, contact_person, mobile, email, vehicle_type, vehicle_number, from_company, to_company, pickup_location, delivery_location, item_name, qty, qty_unit, freight, payment_terms, dispatch_date, expected_delivery, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+            query: `INSERT INTO transporters (shipment_number, transporter_code, transporter_name, contact_person, mobile, email, vehicle_type, vehicle_number, from_company, to_company, pickup_location, delivery_location, item_name, qty, qty_unit, freight, payment_terms, dispatch_date, expected_delivery, status, remarks, form_filled_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
             values: [
                 shipmentNumber, transporterCode.trim(), transporterName.trim(), contactPerson.trim(), 
                 mobile.trim(), email?.trim() || null, vehicleType || 'Truck', vehicleNumber.trim(), 
                 fromCompany, toCompany, pickupLocation.trim(), deliveryLocation.trim(), itemName, 
                 Number(qty), qtyUnit || 'KG', Number(freight), paymentTerms || 'To Pay', 
-                formatDate(dispatchDate), formatDate(expectedDelivery), status || 'Pending', remarks?.trim() || null
+                formatDate(dispatchDate), formatDate(expectedDelivery), status || 'Pending', remarks?.trim() || null, user.name
             ]
         });
 
@@ -106,7 +107,7 @@ export async function POST(request) {
 // 3. PUT: Transporter update karne ke liye
 export async function PUT(request) {
     try {
-        const { error } = await requireAuth(['admin', 'staff']);
+        const { user, error } = await requireAuth(['admin', 'staff']);
         if (error) return error;
 
         const { searchParams } = new URL(request.url);
@@ -117,14 +118,14 @@ export async function PUT(request) {
         const body = await request.json();
         
         await query({
-            query: `UPDATE transporters SET transporter_code=?, transporter_name=?, contact_person=?, mobile=?, email=?, vehicle_type=?, vehicle_number=?, from_company=?, to_company=?, pickup_location=?, delivery_location=?, item_name=?, qty=?, qty_unit=?, freight=?, payment_terms=?, dispatch_date=?, expected_delivery=?, status=?, remarks=? WHERE id=?`,
+            query: `UPDATE transporters SET transporter_code=?, transporter_name=?, contact_person=?, mobile=?, email=?, vehicle_type=?, vehicle_number=?, from_company=?, to_company=?, pickup_location=?, delivery_location=?, item_name=?, qty=?, qty_unit=?, freight=?, payment_terms=?, dispatch_date=?, expected_delivery=?, status=?, remarks=?, form_filled_by=? WHERE id=?`,
             values: [
                 body.transporterCode, body.transporterName, body.contactPerson, body.mobile, 
                 body.email || null, body.vehicleType, body.vehicleNumber, body.fromCompany, 
                 body.toCompany, body.pickupLocation, body.deliveryLocation, body.itemName, 
                 Number(body.qty), body.qtyUnit, Number(body.freight), body.paymentTerms, 
                 formatDate(body.dispatchDate), formatDate(body.expectedDelivery), 
-                body.status, body.remarks || null, id
+                body.status, body.remarks || null, user.name, id
             ]
         });
 
